@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pin más grande y verde para la tienda seleccionada -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="46dp"
+    android:height="60dp"
+    android:viewportWidth="34"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="#2E7D32"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M17,1C8.2,1 1,8.2 1,17c0,11.5 16,26 16,26s16,-14.5 16,-26C33,8.2 25.8,1 17,1z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10,11h14l1.6,4.2c0,1.6 -1.2,2.8 -2.8,2.8c-1.1,0 -2,-0.6 -2.5,-1.5c-0.5,0.9 -1.4,1.5 -2.4,1.5s-1.9,-0.6 -2.4,-1.5c-0.5,0.9 -1.4,1.5 -2.5,1.5c-1.6,0 -2.8,-1.2 -2.8,-2.8L10,11zM11,19.4c0.5,0.2 1,0.3 1.6,0.3v4.3h8.8v-4.3c0.6,0 1.1,-0.1 1.6,-0.3V26H11V19.4z" />
+</vector>
