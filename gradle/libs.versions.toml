@@ -1,6 +1,7 @@
 [versions]
 agp = "9.3.3"
-kotlin = "2.0.21"
+kotlin = "2.2.10"
+ksp = "2.2.10-2.0.2"
 coreKtx = "1.15.0"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -10,7 +11,11 @@ material = "1.12.0"
 composeBom = "2024.10.01"
 activityCompose = "1.9.3"
 lifecycle = "2.8.7"
+navigation = "2.7.7"
+room = "2.7.2"
 coil = "2.7.0"
+coroutines = "1.9.0"
+osmdroid = "6.1.20"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -24,13 +29,21 @@ composeBom = { group = "androidx.compose", name = "compose-bom", version.ref = "
 composeUi = { group = "androidx.compose.ui", name = "ui" }
 composeUiGraphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 composeUiToolingPreview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+composeUiTooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 composeMaterial3 = { group = "androidx.compose.material3", name = "material3" }
 composeMaterialIconsExtended = { group = "androidx.compose.material", name = "material-icons-extended" }
 activityCompose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 lifecycleRuntimeCompose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 lifecycleViewModelCompose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+navigationCompose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
+roomRuntime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+roomKtx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+roomCompiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 coilCompose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+osmdroid = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
+coroutinesTest ={ group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 kotlinCompose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlinCompose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -24,8 +25,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     buildFeatures {
@@ -33,11 +34,17 @@ android {
     }
 }
 
+ksp {
+    // Exporta el esquema de Room para versionar la base de datos local
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
 
+    // Jetpack Compose + Material 3
     implementation(platform(libs.composeBom))
     implementation(libs.composeUi)
     implementation(libs.composeUiGraphics)
@@ -45,11 +52,28 @@ dependencies {
     implementation(libs.composeMaterial3)
     implementation(libs.composeMaterialIconsExtended)
     implementation(libs.activityCompose)
+    debugImplementation(libs.composeUiTooling)
+
+    // MVVM: ViewModel + StateFlow
     implementation(libs.lifecycleRuntimeCompose)
     implementation(libs.lifecycleViewModelCompose)
+
+    // Navegación entre pantallas
+    implementation(libs.navigationCompose)
+
+    // Persistencia local (Room / SQLite)
+    implementation(libs.roomRuntime)
+    implementation(libs.roomKtx)
+    ksp(libs.roomCompiler)
+
+    // Carga de imágenes
     implementation(libs.coilCompose)
 
+    // Mapa interactivo de tiendas con OpenStreetMap (no requiere API key)
+    implementation(libs.osmdroid)
+
     testImplementation(libs.junit)
+    testImplementation(libs.coroutinesTest)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
