@@ -1,5 +1,9 @@
 package cl.costostock.app.view
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +32,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,9 +52,20 @@ fun TopBarCostoStock(
     onBusquedaChange: (String) -> Unit,
     onMenuClick: () -> Unit,
     cantidadCarrito: Int,
+    mostrarCarrito: Boolean,
     onCarritoClick: () -> Unit,
+    onPerfilClick: () -> Unit,
     onBuscarClick: () -> Unit
 ) {
+    // El ícono del carrito "rebota" cada vez que cambia la cantidad
+    val escalaCarrito = remember { Animatable(1f) }
+    LaunchedEffect(cantidadCarrito) {
+        if (cantidadCarrito > 0) {
+            escalaCarrito.animateTo(1.35f, tween(120))
+            escalaCarrito.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy))
+        }
+    }
+
     Surface(
         color = PrimaryOrange,
         shadowElevation = 4.dp,
@@ -103,7 +121,7 @@ fun TopBarCostoStock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(onClick = { }) {
+                    IconButton(onClick = onPerfilClick) {
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = "Perfil",
@@ -112,7 +130,10 @@ fun TopBarCostoStock(
                         )
                     }
 
-                    IconButton(onClick = onCarritoClick) {
+                    if (mostrarCarrito) IconButton(
+                        onClick = onCarritoClick,
+                        modifier = Modifier.scale(escalaCarrito.value)
+                    ) {
                         BadgedBox(
                             badge = {
                                 if (cantidadCarrito > 0) {

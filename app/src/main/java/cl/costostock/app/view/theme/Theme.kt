@@ -8,11 +8,19 @@ import androidx.compose.ui.graphics.Color
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryOrange,
     onPrimary = Color.White,
-    secondary = AccentOrange,
-    background = BackgroundWhite,
+    primaryContainer = Color(0xFFFFE0CC),
+    onPrimaryContainer = Color(0xFF4A1C00),
+    secondary = EcoGreen,
+    onSecondary = Color.White,
+    secondaryContainer = EcoGreenLight,
+    onSecondaryContainer = EcoGreen,
+    background = BackgroundLight,
     surface = CardWhite,
     onBackground = TextPrimary,
-    onSurface = TextPrimary
+    onSurface = TextPrimary,
+    onSurfaceVariant = TextSecondary,
+    error = BadgeRed,
+    outline = BorderGray
 )
 
 @Composable

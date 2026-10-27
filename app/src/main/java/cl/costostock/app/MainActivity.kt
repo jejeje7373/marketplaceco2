@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import cl.costostock.app.view.HomeScreen
+import cl.costostock.app.navigation.AppNavHost
 import cl.costostock.app.view.theme.CostoStockTheme
 
 class MainActivity : ComponentActivity() {
@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CostoStockTheme {
-                HomeScreen()
+                AppNavHost()
             }
         }
     }

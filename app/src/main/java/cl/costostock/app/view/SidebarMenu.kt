@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
@@ -18,125 +21,65 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cl.costostock.app.model.Categoria
+import cl.costostock.app.model.Usuario
+import cl.costostock.app.navigation.pestanasPara
 import cl.costostock.app.view.theme.PrimaryOrange
 import cl.costostock.app.view.theme.TextPrimary
 import cl.costostock.app.view.theme.TextSecondary
 
+/** Menú lateral: accesos según el perfil y filtro rápido por categoría. */
 @Composable
 fun SidebarMenu(
-    categorias: List<Categoria>,
+    usuario: Usuario?,
+    categorias: List<String>,
     categoriaSeleccionada: String,
     onCategoriaClick: (String) -> Unit,
+    onNavegar: (String) -> Unit,
+    onCerrarSesion: () -> Unit,
     onCloseDrawer: () -> Unit
 ) {
-    ModalDrawerSheet(
-        modifier = Modifier.fillMaxHeight()
-    ) {
+    ModalDrawerSheet(modifier = Modifier.fillMaxHeight()) {
         Column(
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                text = "Menú",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
+            Text(text = "Hola, ${usuario?.nombre?.substringBefore(" ") ?: "invitado"} 👋", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            usuario?.let {
+                Text(it.rol.etiqueta, color = TextSecondary, fontSize = 13.sp)
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Section Explorar
-            Text(
-                text = "EXPLORAR",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextSecondary,
-                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
-            )
-
-            NavigationDrawerItem(
-                label = { Text("🏠 Inicio") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
-            NavigationDrawerItem(
-                label = { Text("🏷️ Últimas ofertas") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
-            NavigationDrawerItem(
-                label = { Text("🏪 Vende con nosotros") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
-            NavigationDrawerItem(
-                label = { Text("❓ Centro de ayuda") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
-            NavigationDrawerItem(
-                label = { Text("📦 Consulta tu pedido") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Section Compra
-            Text(
-                text = "COMPRA",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextSecondary,
-                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
-            )
-            NavigationDrawerItem(
-                label = { Text("🛒 Carrito") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Section Panel
-            Text(
-                text = "PANEL",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextSecondary,
-                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
-            )
-            NavigationDrawerItem(
-                label = { Text("🔑 Iniciar sesión") },
-                selected = false,
-                onClick = onCloseDrawer
-            )
+            Seccion("EXPLORAR")
+            usuario?.let { u ->
+                pestanasPara(u.rol).forEach { pestana ->
+                    NavigationDrawerItem(
+                        label = { Text(pestana.etiqueta) },
+                        icon = { Icon(pestana.icono, contentDescription = null) },
+                        selected = false,
+                        onClick = {
+                            onCloseDrawer()
+                            onNavegar(pestana.ruta)
+                        }
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Section Categorías
-            Text(
-                text = "CATEGORÍAS",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextSecondary,
-                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
-            )
-
+            Seccion("CATEGORÍAS")
             categorias.forEach { cat ->
-                val isSelected = cat.nombre == categoriaSeleccionada
                 NavigationDrawerItem(
-                    label = { Text(cat.nombre) },
-                    selected = isSelected,
+                    label = { Text(cat) },
+                    selected = cat == categoriaSeleccionada,
                     onClick = {
-                        onCategoriaClick(cat.nombre)
+                        onCategoriaClick(cat)
                         onCloseDrawer()
                     },
                     colors = NavigationDrawerItemDefaults.colors(
@@ -145,6 +88,29 @@ fun SidebarMenu(
                     )
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider()
+            NavigationDrawerItem(
+                label = { Text("Cerrar sesión") },
+                icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
+                selected = false,
+                onClick = {
+                    onCloseDrawer()
+                    onCerrarSesion()
+                }
+            )
         }
     }
+}
+
+@Composable
+private fun Seccion(texto: String) {
+    Text(
+        text = texto,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextSecondary,
+        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+    )
 }

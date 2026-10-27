@@ -5,17 +5,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,183 +35,132 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cl.costostock.app.model.Categoria
 import cl.costostock.app.view.theme.BorderGray
 import cl.costostock.app.view.theme.PrimaryOrange
-import cl.costostock.app.view.theme.TextPrimary
+import cl.costostock.app.viewmodel.FiltrosHome
 
+/** Filtros de la lista de ofertas. Se aplican al instante desde el ViewModel. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FiltrosBar(
-    busquedaFiltro: String,
-    onBusquedaFiltroChange: (String) -> Unit,
-    categorias: List<Categoria>,
-    categoriaSeleccionada: String,
-    onCategoriaChange: (String) -> Unit,
+    filtros: FiltrosHome,
+    cercaniaActiva: Boolean,
+    categorias: List<String>,
     comunas: List<String>,
-    comunaSeleccionada: String,
+    ubicando: Boolean,
+    onCategoriaChange: (String) -> Unit,
     onComunaChange: (String) -> Unit,
-    onFiltrar: () -> Unit,
+    onOrdenarCercania: () -> Unit,
     onLimpiarFiltros: () -> Unit
 ) {
-    var expandedCategorias by remember { mutableStateOf(false) }
-    var expandedComunas by remember { mutableStateOf(false) }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(12.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
-        // Row 1: Search product
-        OutlinedTextField(
-            value = busquedaFiltro,
-            onValueChange = onBusquedaFiltroChange,
-            placeholder = { Text("Buscar producto...", fontSize = 14.sp) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = PrimaryOrange,
-                unfocusedBorderColor = BorderGray,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
-            )
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Row 2: Dropdowns
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2
         ) {
-            // Dropdown Categories
-            ExposedDropdownMenuBox(
-                expanded = expandedCategorias,
-                onExpandedChange = { expandedCategorias = !expandedCategorias },
+            Desplegable(
+                valor = filtros.categoria,
+                opciones = categorias,
+                onSeleccion = onCategoriaChange,
                 modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = categoriaSeleccionada,
-                    onValueChange = {},
-                    readOnly = true,
-                    singleLine = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategorias) },
-                    modifier = Modifier
-                        .menuAnchor(type = MenuAnchorType.PrimaryNotEditable, enabled = true)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryOrange,
-                        unfocusedBorderColor = BorderGray
-                    )
-                )
-
-                ExposedDropdownMenu(
-                    expanded = expandedCategorias,
-                    onDismissRequest = { expandedCategorias = false }
-                ) {
-                    categorias.forEach { cat ->
-                        DropdownMenuItem(
-                            text = { Text(cat.nombre) },
-                            onClick = {
-                                onCategoriaChange(cat.nombre)
-                                expandedCategorias = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Dropdown Comunas
-            ExposedDropdownMenuBox(
-                expanded = expandedComunas,
-                onExpandedChange = { expandedComunas = !expandedComunas },
+            )
+            Desplegable(
+                valor = filtros.comuna,
+                opciones = comunas,
+                onSeleccion = onComunaChange,
                 modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = comunaSeleccionada,
-                    onValueChange = {},
-                    readOnly = true,
-                    singleLine = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedComunas) },
-                    modifier = Modifier
-                        .menuAnchor(type = MenuAnchorType.PrimaryNotEditable, enabled = true)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryOrange,
-                        unfocusedBorderColor = BorderGray
-                    )
-                )
-
-                ExposedDropdownMenu(
-                    expanded = expandedComunas,
-                    onDismissRequest = { expandedComunas = false }
-                ) {
-                    comunas.forEach { comuna ->
-                        DropdownMenuItem(
-                            text = { Text(comuna) },
-                            onClick = {
-                                onComunaChange(comuna)
-                                expandedComunas = false
-                            }
-                        )
-                    }
-                }
-            }
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Row 3: Action Buttons
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "Ordenar: Más cercanos a mí",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(
+                selected = cercaniaActiva,
+                onClick = onOrdenarCercania,
+                enabled = !ubicando,
+                label = { Text("Más cercanos a mí", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                leadingIcon = {
+                    when {
+                        ubicando -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        cercaniaActiva -> Icon(Icons.Filled.Check, null, modifier = Modifier.size(16.dp))
+                        else -> Icon(Icons.Filled.MyLocation, null, modifier = Modifier.size(16.dp))
+                    }
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = PrimaryOrange,
+                    selectedLabelColor = Color.White,
+                    selectedLeadingIconColor = Color.White
                 )
+            )
+            Spacer(Modifier.width(8.dp))
+            if (filtros.activos) {
+                OutlinedButton(
+                    onClick = onLimpiarFiltros,
+                    border = BorderStroke(1.dp, PrimaryOrange),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Filled.FilterAltOff, null, tint = PrimaryOrange, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Limpiar", color = PrimaryOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
+        }
+    }
+}
 
-            OutlinedButton(
-                onClick = onLimpiarFiltros,
-                border = BorderStroke(1.dp, PrimaryOrange),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "Limpiar filtros",
-                    color = PrimaryOrange,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Button(
-                onClick = onFiltrar,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "Filtrar",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Desplegable(
+    valor: String,
+    opciones: List<String>,
+    onSeleccion: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expandido by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expandido,
+        onExpandedChange = { expandido = it },
+        modifier = modifier
+    ) {
+        OutlinedTextField(
+            value = valor,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandido) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = PrimaryOrange,
+                unfocusedBorderColor = BorderGray,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White
+            )
+        )
+        ExposedDropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {
+            opciones.forEach { opcion ->
+                DropdownMenuItem(
+                    text = { Text(opcion) },
+                    onClick = {
+                        onSeleccion(opcion)
+                        expandido = false
+                    }
                 )
             }
         }
