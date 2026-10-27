@@ -1,84 +1,171 @@
 package cl.costostock.app.viewmodel
 
 import androidx.lifecycle.ViewModel
-import cl.costostock.app.model.MockData
+import androidx.lifecycle.viewModelScope
+import cl.costostock.app.data.repository.ProductoRepository
+import cl.costostock.app.data.repository.TiendaRepository
+import cl.costostock.app.domain.Geo
+import cl.costostock.app.domain.RegionValparaiso
+import cl.costostock.app.model.Catalogos
+import cl.costostock.app.model.Coordenada
+import cl.costostock.app.model.Producto
+import cl.costostock.app.model.Tienda
+import cl.costostock.app.nativo.UbicacionHelper
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class HomeViewModel : ViewModel() {
+data class FiltrosHome(
+    val busqueda: String = "",
+    val categoria: String = Catalogos.TODAS_CATEGORIAS,
+    val comuna: String = Catalogos.TODAS_COMUNAS,
+    // con ubicación disponible, lo más cercano aparece primero
+    val ordenarPorCercania: Boolean = true
+) {
+    val activos: Boolean
+        get() = busqueda.isNotBlank() || categoria != Catalogos.TODAS_CATEGORIAS ||
+            comuna != Catalogos.TODAS_COMUNAS
+}
 
-    private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+data class ProductoConDistancia(val producto: Producto, val distanciaKm: Double?)
 
-    init {
-        val productos = MockData.productos
-        val categorias = MockData.categorias
-        val comunas = MockData.comunas
-        val destacados = MockData.destacados
+data class TiendaConDistancia(val tienda: Tienda, val distanciaKm: Double?, val ofertasActivas: Int)
 
-        _uiState.update { currentState ->
-            currentState.copy(
-                productos = productos,
-                productosFiltrados = productos,
-                destacados = destacados,
-                categorias = categorias,
-                comunas = comunas
-            )
+data class HomeUiState(
+    val cargando: Boolean = true,
+    val productos: List<ProductoConDistancia> = emptyList(),
+    val tiendas: List<TiendaConDistancia> = emptyList(),
+    val tiendaSeleccionadaId: Long? = null,
+    val filtros: FiltrosHome = FiltrosHome(),
+    val categorias: List<String> = listOf(Catalogos.TODAS_CATEGORIAS) + Catalogos.categorias,
+    val comunas: List<String> = listOf(Catalogos.TODAS_COMUNAS) + Catalogos.nombresComunas,
+    val ubicacion: Coordenada? = null,
+    val ubicando: Boolean = false,
+    val mensaje: String? = null
+) {
+    val ordenandoPorCercania: Boolean get() = filtros.ordenarPorCercania && ubicacion != null
+    val ubicacionEnRegion: Boolean get() = ubicacion?.let(RegionValparaiso::contiene) == true
+    val tiendaSeleccionada: TiendaConDistancia?
+        get() = tiendas.firstOrNull { it.tienda.id == tiendaSeleccionadaId }
+}
+
+private data class EstadoUbicacion(
+    val ubicacion: Coordenada? = null,
+    val ubicando: Boolean = false,
+    val mensaje: String? = null
+)
+
+/**
+ * Inicio del comprador: mapa de tiendas y ofertas, solo de la Región de Valparaíso.
+ * Si el usuario comparte su ubicación, las tiendas y ofertas más cercanas aparecen primero.
+ */
+class HomeViewModel(
+    productoRepository: ProductoRepository,
+    tiendaRepository: TiendaRepository,
+    private val ubicacionHelper: UbicacionHelper
+) : ViewModel() {
+
+    private val filtros = MutableStateFlow(FiltrosHome())
+    private val ubicacion = MutableStateFlow(EstadoUbicacion(ubicacion = ubicacionHelper.ultimaUbicacion))
+    private val tiendaSeleccionada = MutableStateFlow<Long?>(null)
+    private var ubicacionSolicitada = false
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        productoRepository.aprobados,
+        tiendaRepository.tiendas,
+        filtros,
+        ubicacion,
+        tiendaSeleccionada
+    ) { productos, tiendas, f, u, seleccion ->
+        val ahora = System.currentTimeMillis()
+        fun distancia(c: Coordenada) = u.ubicacion?.let { Geo.distanciaKm(it, c) }
+
+        // Alcance del proyecto: solo ofertas vigentes dentro de la V Región
+        val vigentes = productos.filter {
+            it.estaVigente(ahora) && Catalogos.esComunaDeLaRegion(it.comuna) &&
+                RegionValparaiso.contiene(Coordenada(it.latitud, it.longitud))
         }
-    }
+        val porCercania = f.ordenarPorCercania && u.ubicacion != null
 
-    fun onBusquedaChange(query: String) {
-        _uiState.update { it.copy(busqueda = query) }
-    }
+        val filtrados = vigentes
+            .filter { f.busqueda.isBlank() || it.nombre.contains(f.busqueda.trim(), ignoreCase = true) }
+            .filter { f.categoria == Catalogos.TODAS_CATEGORIAS || it.categoria == f.categoria }
+            .filter { f.comuna == Catalogos.TODAS_COMUNAS || it.comuna == f.comuna }
+            .map { ProductoConDistancia(it, distancia(Coordenada(it.latitud, it.longitud))) }
+            .let { lista -> if (porCercania) lista.sortedBy { it.distanciaKm } else lista }
 
-    fun onCategoriaChange(categoria: String) {
-        _uiState.update { it.copy(categoriaSeleccionada = categoria) }
-    }
-
-    fun onComunaChange(comuna: String) {
-        _uiState.update { it.copy(comunaSeleccionada = comuna) }
-    }
-
-    fun onFiltrar() {
-        _uiState.update { state ->
-            var filtrados = state.productos
-
-            if (state.busqueda.isNotBlank()) {
-                filtrados = filtrados.filter { producto ->
-                    producto.nombre.contains(state.busqueda, ignoreCase = true)
-                }
+        val tiendasRegion = tiendas
+            .filter { RegionValparaiso.contiene(it.ubicacion) }
+            .map { t -> TiendaConDistancia(t, distancia(t.ubicacion), vigentes.count { it.proveedorId == t.id }) }
+            .let { lista ->
+                if (porCercania) lista.sortedBy { it.distanciaKm }
+                else lista.sortedByDescending { it.tienda.calificacion ?: 0.0 }
             }
 
-            if (state.categoriaSeleccionada != "Todas las categorías") {
-                filtrados = filtrados.filter { producto ->
-                    producto.categoria == state.categoriaSeleccionada
-                }
-            }
+        HomeUiState(
+            cargando = false,
+            productos = filtrados,
+            tiendas = tiendasRegion,
+            tiendaSeleccionadaId = seleccion,
+            filtros = f,
+            ubicacion = u.ubicacion,
+            ubicando = u.ubicando,
+            mensaje = u.mensaje
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
-            if (state.comunaSeleccionada != "Todas las comunas") {
-                filtrados = filtrados.filter { producto ->
-                    producto.comuna == state.comunaSeleccionada
-                }
-            }
+    fun onBusquedaChange(v: String) = filtros.update { it.copy(busqueda = v) }
+    fun onCategoriaChange(v: String) = filtros.update { it.copy(categoria = v) }
+    fun onComunaChange(v: String) = filtros.update { it.copy(comuna = v) }
+    fun limpiarFiltros() = filtros.update { FiltrosHome(ordenarPorCercania = it.ordenarPorCercania) }
+    fun mensajeMostrado() = ubicacion.update { it.copy(mensaje = null) }
 
-            state.copy(productosFiltrados = filtrados)
-        }
+    fun seleccionarTienda(id: Long?) {
+        tiendaSeleccionada.value = id
     }
 
-    fun onLimpiarFiltros() {
-        _uiState.update { state ->
-            state.copy(
-                busqueda = "",
-                categoriaSeleccionada = "Todas las categorías",
-                comunaSeleccionada = "Todas las comunas",
-                productosFiltrados = state.productos
-            )
-        }
+    /** La ubicación se pide automáticamente una sola vez al entrar al inicio. */
+    fun debeSolicitarUbicacion(): Boolean {
+        if (ubicacionSolicitada || ubicacion.value.ubicacion != null) return false
+        ubicacionSolicitada = true
+        return true
     }
 
-    fun agregarAlCarrito() {
-        _uiState.update { it.copy(cantidadCarrito = it.cantidadCarrito + 1) }
+    /** Con ubicación disponible activa o desactiva el orden por cercanía. */
+    fun alternarCercania() = filtros.update { it.copy(ordenarPorCercania = !it.ordenarPorCercania) }
+
+    /** Se llama después de que el usuario responde al diálogo de permiso de ubicación. */
+    fun onPermisoUbicacion(concedido: Boolean) {
+        if (!concedido) {
+            ubicacion.update {
+                it.copy(mensaje = "Activa la ubicación para ver primero las tiendas más cercanas")
+            }
+            return
+        }
+        ubicacion.update { it.copy(ubicando = true) }
+        viewModelScope.launch {
+            val coordenada = ubicacionHelper.obtenerUbicacion()
+            ubicacion.update {
+                when {
+                    coordenada == null -> it.copy(
+                        ubicando = false,
+                        mensaje = "No pudimos obtener tu ubicación. Revisa que el GPS esté activado."
+                    )
+                    !RegionValparaiso.contiene(coordenada) -> EstadoUbicacion(
+                        ubicacion = coordenada,
+                        mensaje = "Estás fuera de la ${RegionValparaiso.NOMBRE}. Costo Stock opera solo en la V Región."
+                    )
+                    else -> EstadoUbicacion(
+                        ubicacion = coordenada,
+                        mensaje = "Mostrando primero las tiendas más cercanas a ti"
+                    )
+                }
+            }
+            if (coordenada != null) filtros.update { it.copy(ordenarPorCercania = true) }
+        }
     }
 }
