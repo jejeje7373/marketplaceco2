@@ -76,8 +76,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-maps:18.2.0")
     implementation("com.google.maps.android:maps-compose:4.3.3")
 
-    // Animaciones Lottie (para icono animado de usuario / user.json)
-    implementation("com.airbnb.android:lottie-compose:6.7.1")
+    // Íconos animados con Lottie (archivos .json en src/main/assets)
+    implementation(libs.lottieCompose)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutinesTest)

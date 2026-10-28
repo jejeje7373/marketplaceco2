@@ -2,6 +2,7 @@ package cl.costostock.app.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,11 +28,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +50,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cl.costostock.app.model.Usuario
+import cl.costostock.app.view.components.IconoLottie
+import cl.costostock.app.view.components.rememberEscalaRebote
 import cl.costostock.app.view.screens.AdminScreen
 import cl.costostock.app.view.screens.CarritoScreen
 import cl.costostock.app.view.screens.CheckoutScreen
@@ -133,25 +141,13 @@ fun AppNavHost(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             pestanas.forEach { pestana ->
-                                val seleccionado = rutaActual == pestana.ruta
-                                val colorFondo = if (seleccionado) PrimaryOrange else Color.Transparent
-                                val colorIcono = if (seleccionado) Color.White else Color.Gray
-
-                                Surface(
-                                    onClick = { irAPestana(pestana.ruta) },
-                                    shape = CircleShape,
-                                    color = colorFondo,
-                                    modifier = Modifier.size(46.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        if (pestana.ruta == Rutas.CARRITO && cantidadCarrito > 0) {
-                                            BadgedBox(badge = { Badge { Text("$cantidadCarrito") } }) {
-                                                Icon(pestana.icono, contentDescription = pestana.etiqueta, tint = colorIcono, modifier = Modifier.size(22.dp))
-                                            }
-                                        } else {
-                                            Icon(pestana.icono, contentDescription = pestana.etiqueta, tint = colorIcono, modifier = Modifier.size(22.dp))
-                                        }
-                                    }
+                                key(pestana.ruta) {
+                                    BotonPestana(
+                                        pestana = pestana,
+                                        seleccionado = rutaActual == pestana.ruta,
+                                        insignia = if (pestana.ruta == Rutas.CARRITO) cantidadCarrito else 0,
+                                        onClick = { irAPestana(pestana.ruta) }
+                                    )
                                 }
                             }
                         }
@@ -273,6 +269,56 @@ fun AppNavHost(
             }
             composable(Rutas.ADMIN) {
                 AdminScreen()
+            }
+        }
+    }
+}
+
+/**
+ * Botón de la barra inferior. Al tocarlo, el ícono rebota y reproduce su animación Lottie.
+ * Como la barra no cambia al navegar entre pestañas, la animación se ve completa.
+ */
+@Composable
+private fun BotonPestana(
+    pestana: PestanaInferior,
+    seleccionado: Boolean,
+    insignia: Int,
+    onClick: () -> Unit
+) {
+    var disparo by remember { mutableIntStateOf(0) }
+    val escala = rememberEscalaRebote(disparo)
+    val colorFondo by animateColorAsState(if (seleccionado) PrimaryOrange else Color.Transparent, label = "fondoPestana")
+    val colorIcono = if (seleccionado) Color.White else Color.Gray
+
+    Surface(
+        onClick = {
+            disparo++
+            onClick()
+        },
+        shape = CircleShape,
+        color = colorFondo,
+        modifier = Modifier.size(46.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            val icono = @Composable {
+                val modificador = Modifier.scale(escala)
+                if (pestana.lottie != null) {
+                    IconoLottie(
+                        asset = pestana.lottie,
+                        disparo = disparo,
+                        color = colorIcono,
+                        modifier = modificador.size(30.dp)
+                    )
+                } else {
+                    Icon(pestana.icono, contentDescription = null, tint = colorIcono, modifier = modificador.size(22.dp))
+                }
+            }
+            Box(Modifier.semantics { contentDescription = pestana.etiqueta }) {
+                if (insignia > 0) {
+                    BadgedBox(badge = { Badge { Text("$insignia") } }) { icono() }
+                } else {
+                    icono()
+                }
             }
         }
     }

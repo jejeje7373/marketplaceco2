@@ -20,10 +20,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ShoppingCart
 import cl.costostock.app.view.components.AnimatedUserIcon
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import cl.costostock.app.view.components.BotonLottie
+import cl.costostock.app.view.components.IconosLottie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -112,35 +111,15 @@ fun TopBarCostoStock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    AnimatedUserIcon(
-                        size = 28.dp,
-                        onClick = onPerfilClick
-                    )
+                    AnimatedUserIcon(onClick = onPerfilClick)
 
-                    if (mostrarCarrito) IconButton(
+                    if (mostrarCarrito) BotonLottie(
+                        asset = IconosLottie.CARRITO,
+                        descripcion = "Carrito",
                         onClick = onCarritoClick,
+                        insignia = cantidadCarrito,
                         modifier = Modifier.scale(escalaCarrito.value)
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (cantidadCarrito > 0) {
-                                    Badge(
-                                        containerColor = Color.Red,
-                                        contentColor = Color.White
-                                    ) {
-                                        Text(text = cantidadCarrito.toString())
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ShoppingCart,
-                                contentDescription = "Carrito",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
+                    )
                 }
             }
 

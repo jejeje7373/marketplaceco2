@@ -16,6 +16,7 @@ room = "2.7.2"
 coil = "2.7.0"
 coroutines = "1.9.0"
 osmdroid = "6.1.20"
+lottie = "6.7.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -41,6 +42,7 @@ roomKtx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 roomCompiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 coilCompose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 osmdroid = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
+lottieCompose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
 coroutinesTest ={ group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
 [plugins]

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.ui.graphics.vector.ImageVector
 import cl.costostock.app.model.Rol
+import cl.costostock.app.view.components.IconosLottie
 
 /** Rutas de navegación de la aplicación. */
 object Rutas {
@@ -40,25 +41,31 @@ object Rutas {
     }
 }
 
-data class PestanaInferior(val ruta: String, val etiqueta: String, val icono: ImageVector)
+/** [lottie]: animación que se reproduce al tocar la pestaña; si es null se usa [icono] con un rebote. */
+data class PestanaInferior(
+    val ruta: String,
+    val etiqueta: String,
+    val icono: ImageVector,
+    val lottie: String? = null
+)
 
 /** Barra inferior distinta para cada perfil de usuario. */
 fun pestanasPara(rol: Rol): List<PestanaInferior> = when (rol) {
     Rol.COMPRADOR -> listOf(
-        PestanaInferior(Rutas.HOME, "Ofertas", Icons.Filled.Storefront),
-        PestanaInferior(Rutas.CARRITO, "Carrito", Icons.Filled.ShoppingCart),
-        PestanaInferior(Rutas.COMPRAS, "Vouchers", Icons.AutoMirrored.Filled.ReceiptLong),
-        PestanaInferior(Rutas.PERFIL, "Perfil", Icons.Filled.Person)
+        PestanaInferior(Rutas.HOME, "Ofertas", Icons.Filled.Storefront, IconosLottie.MERCADO),
+        PestanaInferior(Rutas.CARRITO, "Carrito", Icons.Filled.ShoppingCart, IconosLottie.CARRITO),
+        PestanaInferior(Rutas.COMPRAS, "Vouchers", Icons.AutoMirrored.Filled.ReceiptLong, IconosLottie.VOUCHER),
+        PestanaInferior(Rutas.PERFIL, "Perfil", Icons.Filled.Person, IconosLottie.USUARIO)
     )
     Rol.PROVEEDOR -> listOf(
-        PestanaInferior(Rutas.PANEL_PROVEEDOR, "Mi tienda", Icons.Filled.Store),
+        PestanaInferior(Rutas.PANEL_PROVEEDOR, "Mi tienda", Icons.Filled.Store, IconosLottie.MERCADO),
         PestanaInferior(Rutas.PUBLICAR, "Publicar", Icons.Filled.AddBusiness),
-        PestanaInferior(Rutas.HOME, "Ofertas", Icons.Filled.Storefront),
-        PestanaInferior(Rutas.PERFIL, "Perfil", Icons.Filled.Person)
+        PestanaInferior(Rutas.HOME, "Ofertas", Icons.Filled.Storefront, IconosLottie.MERCADO),
+        PestanaInferior(Rutas.PERFIL, "Perfil", Icons.Filled.Person, IconosLottie.USUARIO)
     )
     Rol.ADMIN -> listOf(
         PestanaInferior(Rutas.ADMIN, "Aprobaciones", Icons.Filled.AdminPanelSettings),
-        PestanaInferior(Rutas.HOME, "Ofertas", Icons.Filled.Storefront),
-        PestanaInferior(Rutas.PERFIL, "Perfil", Icons.Filled.Person)
+        PestanaInferior(Rutas.HOME, "Ofertas", Icons.Filled.Storefront, IconosLottie.MERCADO),
+        PestanaInferior(Rutas.PERFIL, "Perfil", Icons.Filled.Person, IconosLottie.USUARIO)
     )
 }
