@@ -1,5 +1,6 @@
 package cl.costostock.app.view
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import cl.costostock.app.view.components.ContadorRegresivo
 import cl.costostock.app.view.components.ImagenProducto
 import cl.costostock.app.view.components.PrecioConDescuento
 import cl.costostock.app.view.theme.BadgeRed
+import cl.costostock.app.view.theme.BorderGray
 import cl.costostock.app.view.theme.CardWhite
 import cl.costostock.app.view.theme.TextPrimary
 import cl.costostock.app.view.theme.TextSecondary
@@ -49,9 +51,10 @@ fun ProductoCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        border = BorderStroke(1.dp, BorderGray.copy(alpha = 0.5f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box {

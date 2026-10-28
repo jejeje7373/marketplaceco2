@@ -72,6 +72,10 @@ dependencies {
     // Mapa interactivo de tiendas con OpenStreetMap (no requiere API key)
     implementation(libs.osmdroid)
 
+    // Google Maps API y Maps Compose
+    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    implementation("com.google.maps.android:maps-compose:4.4.1")
+
     testImplementation(libs.junit)
     testImplementation(libs.coroutinesTest)
     androidTestImplementation(libs.androidx.junit)

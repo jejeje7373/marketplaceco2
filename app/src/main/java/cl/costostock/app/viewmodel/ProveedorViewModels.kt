@@ -134,6 +134,16 @@ class PublicarProductoViewModel(
     fun onCategoriaChange(v: String) = _uiState.update { it.copy(categoria = it.categoria.conValor(v) { c -> Validators.seleccion(c, "una categoría") }) }
     fun onComunaChange(v: String) = _uiState.update { it.copy(comuna = it.comuna.conValor(v, Validators::comunaRegion)) }
     fun onDireccionChange(v: String) = _uiState.update { it.copy(direccion = it.direccion.conValor(v, Validators::direccion)) }
+    fun setUbicacionMapa(coordenada: Coordenada, direccion: String, comuna: String) {
+        _uiState.update {
+            it.copy(
+                ubicacionGps = coordenada,
+                direccion = it.direccion.conValor(direccion, Validators::direccion),
+                comuna = it.comuna.conValor(comuna, Validators::comunaRegion),
+                mensaje = "Ubicación señalada en el mapa 📍"
+            )
+        }
+    }
     fun onStockChange(v: String) = _uiState.update { it.copy(stock = it.stock.conValor(v.filter(Char::isDigit), Validators::stock)) }
     fun onVigenciaChange(v: String) = _uiState.update { it.copy(vigenciaHoras = it.vigenciaHoras.conValor(v.filter(Char::isDigit), Validators::vigenciaHoras)) }
 

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
@@ -41,6 +42,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -49,6 +51,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -62,6 +67,7 @@ import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.Rol
 import cl.costostock.app.model.Usuario
 import cl.costostock.app.view.components.BotonPrincipal
+import cl.costostock.app.view.components.BuscadorDireccionGoogleMaps
 import cl.costostock.app.view.components.CampoValidado
 import cl.costostock.app.view.components.SelectorValidado
 import cl.costostock.app.view.components.CostoTopBar
@@ -139,15 +145,37 @@ fun RegistroScreen(
                         estado.rut, viewModel::onRutChange, "RUT de la empresa", Icons.Filled.Badge,
                         ayuda = "Ej: 76.123.456-0", maxLength = 12
                     )
-                    CampoValidado(
-                        estado.direccionTienda, viewModel::onDireccionTiendaChange,
-                        "Dirección de la tienda", Icons.Filled.LocationOn,
-                        ayuda = "Ej: Av. Libertad 1150"
+                    BuscadorDireccionGoogleMaps(
+                        valorDireccion = estado.direccionTienda.valor,
+                        onDireccionChange = viewModel::onDireccionTiendaChange,
+                        onComunaSeleccionada = viewModel::onComunaTiendaChange,
+                        etiqueta = "Dirección de la tienda"
                     )
+
                     SelectorValidado(
                         estado.comunaTienda, Catalogos.nombresComunas, viewModel::onComunaTiendaChange,
                         "Comuna (V Región)", Icons.Filled.LocationCity
                     )
+
+                    var mostrarMapaRegistro by remember { mutableStateOf(false) }
+                    OutlinedButton(
+                        onClick = { mostrarMapaRegistro = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Map, null, tint = PrimaryOrange)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Señalar ubicación exacta en el mapa", color = PrimaryOrange)
+                    }
+
+                    if (mostrarMapaRegistro) {
+                        cl.costostock.app.view.components.MapaSelectorDialog(
+                            ubicacionInicial = null,
+                            onUbicacionSeleccionada = { _, dir, com ->
+                                viewModel.setUbicacionMapa(dir, com)
+                            },
+                            onCerrar = { mostrarMapaRegistro = false }
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier

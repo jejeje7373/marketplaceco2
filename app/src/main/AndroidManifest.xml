@@ -41,6 +41,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Google Maps API Key -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyCR5On99M8Z8GTNFDeFUqwLDDa_00dGKCI" />
+
         <!-- Comparte de forma segura el archivo donde la cámara guarda la foto -->
         <provider
             android:name="androidx.core.content.FileProvider"

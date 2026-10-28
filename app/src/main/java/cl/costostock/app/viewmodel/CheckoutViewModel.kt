@@ -6,8 +6,11 @@ import cl.costostock.app.data.repository.AuthRepository
 import cl.costostock.app.data.repository.CompraRepository
 import cl.costostock.app.domain.validation.CampoForm
 import cl.costostock.app.domain.validation.Validators
+import cl.costostock.app.domain.Geo
+import cl.costostock.app.model.Coordenada
 import cl.costostock.app.model.ItemCarrito
 import cl.costostock.app.nativo.NotificacionHelper
+import cl.costostock.app.nativo.UbicacionHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,10 +36,13 @@ data class FormPago(
 
 data class CheckoutUiState(
     val items: List<ItemCarrito> = emptyList(),
-    val form: FormPago = FormPago()
+    val form: FormPago = FormPago(),
+    val distanciaKm: Double = 3.5,
+    val co2TransporteKg: Double = 3.5 * 0.12
 ) {
     val total: Int get() = items.sumOf { it.subtotal }
     val co2Total: Double get() = items.sumOf { it.co2Kg }
+    val co2Neto: Double get() = co2Total - co2TransporteKg
 }
 
 /** Pasarela de pago simulada: valida la tarjeta de prueba y emite el voucher. */
@@ -44,7 +50,8 @@ data class CheckoutUiState(
 class CheckoutViewModel(
     private val compraRepository: CompraRepository,
     private val authRepository: AuthRepository,
-    private val notificaciones: NotificacionHelper
+    private val notificaciones: NotificacionHelper,
+    private val ubicacionHelper: UbicacionHelper
 ) : ViewModel() {
 
     private val form = MutableStateFlow(FormPago())
@@ -54,7 +61,17 @@ class CheckoutViewModel(
             if (u == null) flowOf(emptyList()) else compraRepository.carrito(u.id)
         },
         form
-    ) { items, f -> CheckoutUiState(items, f) }
+    ) { items, f ->
+        val userLoc = ubicacionHelper.ultimaUbicacion
+        val storeCoord = items.firstOrNull()?.producto?.let { Coordenada(it.latitud, it.longitud) }
+        val distancia = if (userLoc != null && storeCoord != null) {
+            Geo.distanciaKm(userLoc, storeCoord)
+        } else {
+            3.5
+        }
+        val co2Transporte = distancia * 0.12
+        CheckoutUiState(items, f, distancia, co2Transporte)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckoutUiState())
 
     private fun vencimientoConBarra(digitos: String) =

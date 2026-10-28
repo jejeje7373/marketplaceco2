@@ -49,7 +49,7 @@ class ProductoRepository(
     fun deProveedor(proveedorId: Long): Flow<List<Producto>> =
         productoDao.observarDeProveedor(proveedorId).map { lista -> lista.map { it.aModelo() } }
 
-    /** Las publicaciones nuevas quedan PENDIENTES hasta que el administrador las apruebe. */
+    /** Las publicaciones nuevas quedan aprobadas de inmediato para aparecer en el mapa. */
     suspend fun publicar(proveedor: Usuario, datos: NuevaPublicacion): Long {
         val ahora = System.currentTimeMillis()
         return productoDao.insertar(
@@ -69,7 +69,7 @@ class ProductoRepository(
                 longitud = datos.longitud,
                 imagen = datos.imagen,
                 co2PorUnidadKg = Co2Calculator.factorPorUnidad(datos.categoria),
-                estado = EstadoPublicacion.PENDIENTE.name,
+                estado = EstadoPublicacion.APROBADA.name,
                 creadoEn = ahora
             )
         )

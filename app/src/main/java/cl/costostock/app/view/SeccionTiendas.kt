@@ -51,7 +51,7 @@ import cl.costostock.app.model.formatoDistancia
 import cl.costostock.app.model.formatoEstrellas
 import cl.costostock.app.view.components.AvatarTienda
 import cl.costostock.app.view.components.ColorEstrella
-import cl.costostock.app.view.components.MapaTiendas
+import cl.costostock.app.view.components.MapaTiendasGoogle
 import cl.costostock.app.view.theme.EcoGreen
 import cl.costostock.app.view.theme.PrimaryOrange
 import cl.costostock.app.view.theme.TextPrimary
@@ -68,7 +68,8 @@ fun SeccionTiendasCercanas(
     estado: HomeUiState,
     onSeleccionar: (Long?) -> Unit,
     onVerTienda: (Long) -> Unit,
-    onMiUbicacion: () -> Unit
+    onMiUbicacion: () -> Unit,
+    onRadioKmChange: (Double) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -82,7 +83,7 @@ fun SeccionTiendasCercanas(
             Column(Modifier.weight(1f)) {
                 Text("Tiendas cerca de ti", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextPrimary)
                 Text(
-                    "📍 ${RegionValparaiso.NOMBRE} · ${estado.tiendas.size} tiendas",
+                    "📍 ${RegionValparaiso.NOMBRE} · ${estado.tiendas.size} tiendas (radio: ${estado.filtros.radioKm.toInt()} km)",
                     fontSize = 12.sp, color = TextSecondary
                 )
             }
@@ -93,12 +94,14 @@ fun SeccionTiendasCercanas(
             elevation = CardDefaults.cardElevation(3.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            MapaTiendas(
+            MapaTiendasGoogle(
                 tiendas = estado.tiendas,
                 seleccionadaId = estado.tiendaSeleccionadaId,
                 ubicacionUsuario = estado.ubicacion,
+                radioKm = estado.filtros.radioKm,
                 onTiendaClick = { onSeleccionar(it) },
                 onMiUbicacion = onMiUbicacion,
+                onRadioKmChange = onRadioKmChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(280.dp)

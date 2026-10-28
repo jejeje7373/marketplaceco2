@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -50,7 +49,6 @@ import cl.costostock.app.view.theme.TextSecondary
 fun TopBarCostoStock(
     busqueda: String,
     onBusquedaChange: (String) -> Unit,
-    onMenuClick: () -> Unit,
     cantidadCarrito: Int,
     mostrarCarrito: Boolean,
     onCarritoClick: () -> Unit,
@@ -84,15 +82,8 @@ fun TopBarCostoStock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Left: Hamburger Menu
-                IconButton(onClick = onMenuClick) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Menú",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                // Left spacing for balance
+                Spacer(modifier = Modifier.size(40.dp))
 
                 // Center: Brand Logo & Subtitle
                 Column(

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Publish
@@ -71,6 +72,7 @@ import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.formatoKg
 import cl.costostock.app.nativo.FotoHelper
 import cl.costostock.app.view.components.BotonPrincipal
+import cl.costostock.app.view.components.BuscadorDireccionGoogleMaps
 import cl.costostock.app.view.components.CampoValidado
 import cl.costostock.app.view.components.Co2Chip
 import cl.costostock.app.view.components.CostoTopBar
@@ -253,41 +255,69 @@ fun PublicarProductoScreen(
 
             // ---------- Punto de retiro ----------
             Text("Punto de retiro", fontWeight = FontWeight.Bold)
-            CampoValidado(estado.direccion, viewModel::onDireccionChange, "Dirección", Icons.Filled.Home, ayuda = "Ej: Av. Libertad 1150")
+            BuscadorDireccionGoogleMaps(
+                valorDireccion = estado.direccion.valor,
+                onDireccionChange = viewModel::onDireccionChange,
+                onComunaSeleccionada = viewModel::onComunaChange,
+                etiqueta = "Dirección"
+            )
             SelectorValidado(estado.comuna, Catalogos.nombresComunas, viewModel::onComunaChange, "Comuna (V Región)", Icons.Filled.LocationCity)
-            OutlinedButton(
-                onClick = {
-                    permisoUbicacion.launch(
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                    )
-                },
-                enabled = !estado.ubicando,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (estado.ubicando) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                } else {
-                    Icon(Icons.Filled.MyLocation, null, tint = PrimaryOrange)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        permisoUbicacion.launch(
+                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                        )
+                    },
+                    enabled = !estado.ubicando,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (estado.ubicando) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    } else {
+                        Icon(Icons.Filled.MyLocation, null, tint = PrimaryOrange)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("GPS", color = PrimaryOrange)
                 }
-                Spacer(Modifier.width(8.dp))
-                Text("Usar mi ubicación actual (GPS)", color = PrimaryOrange)
+
+                var mostrarMapaDialog by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { mostrarMapaDialog = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.Map, null, tint = PrimaryOrange)
+                    Text(" Señalar en mapa", color = PrimaryOrange)
+                }
+
+                if (mostrarMapaDialog) {
+                    cl.costostock.app.view.components.MapaSelectorDialog(
+                        ubicacionInicial = estado.ubicacionGps,
+                        onUbicacionSeleccionada = { coord, dir, com ->
+                            viewModel.setUbicacionMapa(coord, dir, com)
+                        },
+                        onCerrar = { mostrarMapaDialog = false }
+                    )
+                }
             }
+
             Text(
-                estado.ubicacionGps?.let { "📍 Coordenadas GPS: %.5f, %.5f".format(it.latitud, it.longitud) }
-                    ?: "Si no usas el GPS se usará el centro de la comuna como referencia.",
+                estado.ubicacionGps?.let { " Coordenadas GPS: %.5f, %.5f".format(it.latitud, it.longitud) }
+                    ?: "Puedes escribir, elegir una sugerencia, usar el GPS o señalar directamente en el mapa.",
                 fontSize = 12.sp,
                 color = if (estado.ubicacionGps != null) EcoGreen else TextSecondary
             )
 
             BotonPrincipal(
-                texto = "Enviar a aprobación",
+                texto = "Publicar producto",
                 onClick = viewModel::publicar,
                 cargando = estado.publicando,
                 habilitado = estado.proveedorAprobado,
                 icono = Icons.Filled.Publish
             )
             Text(
-                "Tu oferta será revisada por un administrador antes de mostrarse a los compradores.",
+                "Tu oferta se publicará de inmediato y aparecerá en el mapa de ofertas cercanas.",
                 fontSize = 12.sp, color = TextSecondary
             )
             Spacer(Modifier.height(24.dp))

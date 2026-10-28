@@ -38,7 +38,7 @@ object AppViewModelProvider {
             CarritoViewModel(container().compraRepository, container().authRepository, container().notificacionHelper)
         }
         initializer {
-            CheckoutViewModel(container().compraRepository, container().authRepository, container().notificacionHelper)
+            CheckoutViewModel(container().compraRepository, container().authRepository, container().notificacionHelper, container().ubicacionHelper)
         }
         initializer {
             VoucherViewModel(

@@ -4,7 +4,6 @@ package cl.costostock.app.model
 object Catalogos {
 
     const val TODAS_CATEGORIAS = "Todas las categorías"
-    const val TODAS_COMUNAS = "Todas las comunas"
 
     val categorias = listOf(
         "Alimentos",
@@ -38,6 +37,19 @@ object Catalogos {
     )
 
     val nombresComunas: List<String> get() = comunas.keys.toList()
+
+    val direccionesSugeridas = listOf(
+        "Av. Libertad 1150, Viña del Mar",
+        "Av. Valparaíso 650, Villa Alemana",
+        "Av. Pedro Montt 2010, Valparaíso",
+        "Blanco 1131, Valparaíso",
+        "Av. Los Carrera 880, Quilpué",
+        "Av. Borgoño 21300, Concón",
+        "O'Higgins 220, Quillota",
+        "Av. Urmeneta 400, Limache",
+        "Esmeralda 900, Quillota",
+        "San Martín 400, Viña del Mar"
+    )
 
     fun esComunaDeLaRegion(comuna: String): Boolean = comuna in comunas
 }

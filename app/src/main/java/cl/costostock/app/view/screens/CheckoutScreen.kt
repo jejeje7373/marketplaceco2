@@ -93,6 +93,14 @@ fun CheckoutScreen(
                     }
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Row {
+                        Text("Distancia de entrega", modifier = Modifier.weight(1f), color = TextSecondary)
+                        Text(String.format(java.util.Locale.US, "%.1f km (Google Maps)", estado.distanciaKm), fontWeight = FontWeight.SemiBold)
+                    }
+                    Row {
+                        Text("Gasto CO₂ transporte", modifier = Modifier.weight(1f), color = BadgeRed)
+                        Text("+ ${estado.co2TransporteKg.formatoKg()}", color = BadgeRed, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row {
                         Text("CO₂ evitado", modifier = Modifier.weight(1f), color = EcoGreen)
                         Text(estado.co2Total.formatoKg(), color = EcoGreen, fontWeight = FontWeight.SemiBold)
                     }

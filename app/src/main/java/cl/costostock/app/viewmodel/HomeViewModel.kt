@@ -22,13 +22,12 @@ import kotlinx.coroutines.launch
 data class FiltrosHome(
     val busqueda: String = "",
     val categoria: String = Catalogos.TODAS_CATEGORIAS,
-    val comuna: String = Catalogos.TODAS_COMUNAS,
     // con ubicación disponible, lo más cercano aparece primero
-    val ordenarPorCercania: Boolean = true
+    val ordenarPorCercania: Boolean = true,
+    val radioKm: Double = 20.0 // rango de zona de búsqueda (0-50 km)
 ) {
     val activos: Boolean
-        get() = busqueda.isNotBlank() || categoria != Catalogos.TODAS_CATEGORIAS ||
-            comuna != Catalogos.TODAS_COMUNAS
+        get() = busqueda.isNotBlank() || categoria != Catalogos.TODAS_CATEGORIAS || radioKm != 20.0
 }
 
 data class ProductoConDistancia(val producto: Producto, val distanciaKm: Double?)
@@ -42,7 +41,6 @@ data class HomeUiState(
     val tiendaSeleccionadaId: Long? = null,
     val filtros: FiltrosHome = FiltrosHome(),
     val categorias: List<String> = listOf(Catalogos.TODAS_CATEGORIAS) + Catalogos.categorias,
-    val comunas: List<String> = listOf(Catalogos.TODAS_COMUNAS) + Catalogos.nombresComunas,
     val ubicacion: Coordenada? = null,
     val ubicando: Boolean = false,
     val mensaje: String? = null
@@ -91,16 +89,30 @@ class HomeViewModel(
         }
         val porCercania = f.ordenarPorCercania && u.ubicacion != null
 
-        val filtrados = vigentes
+        val conDistancia = vigentes
             .filter { f.busqueda.isBlank() || it.nombre.contains(f.busqueda.trim(), ignoreCase = true) }
             .filter { f.categoria == Catalogos.TODAS_CATEGORIAS || it.categoria == f.categoria }
-            .filter { f.comuna == Catalogos.TODAS_COMUNAS || it.comuna == f.comuna }
             .map { ProductoConDistancia(it, distancia(Coordenada(it.latitud, it.longitud))) }
-            .let { lista -> if (porCercania) lista.sortedBy { it.distanciaKm } else lista }
+
+        // Las ofertas solo aparecen en donde esté cerca la persona (según el radio de 0-50 km definido por el usuario)
+        val filtradosCercanos = if (u.ubicacion != null) {
+            conDistancia.filter { it.distanciaKm != null && it.distanciaKm <= f.radioKm }
+        } else {
+            emptyList()
+        }
+
+        val filtrados = if (porCercania) filtradosCercanos.sortedBy { it.distanciaKm } else filtradosCercanos
 
         val tiendasRegion = tiendas
             .filter { RegionValparaiso.contiene(it.ubicacion) }
             .map { t -> TiendaConDistancia(t, distancia(t.ubicacion), vigentes.count { it.proveedorId == t.id }) }
+            .let { lista ->
+                if (u.ubicacion != null) {
+                    lista.filter { it.distanciaKm == null || it.distanciaKm <= f.radioKm }
+                } else {
+                    lista
+                }
+            }
             .let { lista ->
                 if (porCercania) lista.sortedBy { it.distanciaKm }
                 else lista.sortedByDescending { it.tienda.calificacion ?: 0.0 }
@@ -120,8 +132,8 @@ class HomeViewModel(
 
     fun onBusquedaChange(v: String) = filtros.update { it.copy(busqueda = v) }
     fun onCategoriaChange(v: String) = filtros.update { it.copy(categoria = v) }
-    fun onComunaChange(v: String) = filtros.update { it.copy(comuna = v) }
-    fun limpiarFiltros() = filtros.update { FiltrosHome(ordenarPorCercania = it.ordenarPorCercania) }
+    fun onRadioKmChange(km: Double) = filtros.update { it.copy(radioKm = km) }
+    fun limpiarFiltros() = filtros.update { FiltrosHome(ordenarPorCercania = it.ordenarPorCercania, radioKm = it.radioKm) }
     fun mensajeMostrado() = ubicacion.update { it.copy(mensaje = null) }
 
     fun seleccionarTienda(id: Long?) {

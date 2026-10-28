@@ -82,6 +82,15 @@ class RegistroViewModel(private val authRepository: AuthRepository) : ViewModel(
         it.copy(direccionTienda = it.direccionTienda.conValor(v, Validators::direccion))
     }
 
+    fun setUbicacionMapa(direccion: String, comuna: String) {
+        _uiState.update {
+            it.copy(
+                direccionTienda = it.direccionTienda.conValor(direccion, Validators::direccion),
+                comunaTienda = it.comunaTienda.conValor(comuna, Validators::comunaRegion)
+            )
+        }
+    }
+
     fun onComunaTiendaChange(v: String) = _uiState.update {
         it.copy(comunaTienda = it.comunaTienda.conValor(v, Validators::comunaRegion))
     }
