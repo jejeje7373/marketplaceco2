@@ -1,5 +1,9 @@
 package cl.costostock.app.view
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,15 +21,22 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cl.costostock.app.R
 import cl.costostock.app.model.Usuario
+import cl.costostock.app.navigation.Rutas
 import cl.costostock.app.navigation.pestanasPara
 import cl.costostock.app.view.theme.PrimaryOrange
 import cl.costostock.app.view.theme.TextPrimary
 import cl.costostock.app.view.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 /** Menú lateral: accesos según el perfil y filtro rápido por categoría. */
 @Composable
@@ -57,15 +68,40 @@ fun SidebarMenu(
             Seccion("EXPLORAR")
             usuario?.let { u ->
                 pestanasPara(u.rol).forEach { pestana ->
-                    NavigationDrawerItem(
-                        label = { Text(pestana.etiqueta) },
-                        icon = { Icon(pestana.icono, contentDescription = null) },
-                        selected = false,
-                        onClick = {
-                            onCloseDrawer()
-                            onNavegar(pestana.ruta)
-                        }
-                    )
+                    if (pestana.ruta == Rutas.PERFIL) {
+                        val scale = remember { Animatable(1f) }
+                        val scope = rememberCoroutineScope()
+                        NavigationDrawerItem(
+                            label = { Text(pestana.etiqueta) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_user_custom),
+                                    contentDescription = null,
+                                    tint = TextPrimary,
+                                    modifier = Modifier.scale(scale.value)
+                                )
+                            },
+                            selected = false,
+                            onClick = {
+                                scope.launch {
+                                    scale.animateTo(1.35f, tween(120))
+                                    scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                    onCloseDrawer()
+                                    onNavegar(pestana.ruta)
+                                }
+                            }
+                        )
+                    } else {
+                        NavigationDrawerItem(
+                            label = { Text(pestana.etiqueta) },
+                            icon = { Icon(pestana.icono, contentDescription = null) },
+                            selected = false,
+                            onClick = {
+                                onCloseDrawer()
+                                onNavegar(pestana.ruta)
+                            }
+                        )
+                    }
                 }
             }
 

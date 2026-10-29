@@ -43,6 +43,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cl.costostock.app.model.formatoPrecio
+import cl.costostock.app.view.components.GraficoCircular
+import cl.costostock.app.view.components.SeccionGrafico
+import cl.costostock.app.view.theme.BadgeRed
+import cl.costostock.app.view.theme.EcoGreen
+import cl.costostock.app.view.theme.PrimaryOrange
+import cl.costostock.app.view.theme.SuccessGreen
+import cl.costostock.app.view.theme.WarningAmber
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cl.costostock.app.model.EstadoPublicacion
 import cl.costostock.app.model.Producto
@@ -109,21 +117,16 @@ fun PanelProveedorScreen(
             item {
                 Text("Métricas de ventas e impacto", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IndicadorCard("Unidades vendidas", "${estado.metricas.unidades}", Icons.Filled.ShoppingBag, PrimaryOrange, Modifier.weight(1f))
-                    IndicadorCard("Ingresos", estado.metricas.ingresos.toInt().formatoPrecio(), Icons.Filled.AttachMoney, PrimaryOrange, Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IndicadorCard("CO₂ evitado", estado.metricas.co2Kg.formatoKg(), Icons.Filled.Eco, EcoGreen, Modifier.weight(1f))
-                    IndicadorCard("Ofertas activas", "${estado.activos}", Icons.Filled.Inventory, SuccessGreen, Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IndicadorCard("Por aprobar", "${estado.pendientes}", Icons.Filled.HourglassTop, WarningAmber, Modifier.weight(1f))
-                    IndicadorCard("Preguntas sin responder", "${estado.preguntasSinResponder}", Icons.Filled.QuestionAnswer, BadgeRed, Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
+                GraficoCircular(
+                    titulo = "Rendimiento Comercial y Ecológico",
+                    secciones = listOf(
+                        SeccionGrafico("Unidades vendidas", estado.metricas.unidades.toFloat(), PrimaryOrange, Icons.Filled.ShoppingBag, "unidades"),
+                        SeccionGrafico("Ingresos ($)", estado.metricas.ingresos.toFloat(), PrimaryOrange, Icons.Filled.AttachMoney, "$"),
+                        SeccionGrafico("CO₂ evitado", estado.metricas.co2Kg.toFloat().coerceAtLeast(0.1f), EcoGreen, Icons.Filled.Eco, "kg"),
+                        SeccionGrafico("Ofertas activas", estado.activos.toFloat(), SuccessGreen, Icons.Filled.Inventory, "ofertas")
+                    )
+                )
+                Spacer(Modifier.height(12.dp))
                 Text("Mis publicaciones", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
             if (estado.productos.isEmpty()) {

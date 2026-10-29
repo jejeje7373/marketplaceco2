@@ -1,30 +1,52 @@
 package cl.costostock.app.view.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieAnimatable
+import com.airbnb.lottie.compose.rememberLottieComposition
+import kotlinx.coroutines.launch
 
-/**
- * Ícono de perfil animado de la barra superior (assets/user.json).
- * Se anima al tocarlo y, además, solo cada [intervaloMs] para llamar la atención.
- */
 @Composable
 fun AnimatedUserIcon(
     modifier: Modifier = Modifier,
-    size: Dp = 30.dp,
-    color: Color = Color.White,
-    intervaloMs: Long = 4000,
-    onClick: () -> Unit = {}
+    size: Dp = 24.dp,
+    onClick: (() -> Unit)? = null
 ) {
-    BotonLottie(
-        asset = IconosLottie.USUARIO,
-        descripcion = "Perfil",
-        onClick = onClick,
-        modifier = modifier,
-        color = color,
-        tamano = size,
-        repetirCadaMs = intervaloMs
-    )
+    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("user.json"))
+    val lottieAnimatable = rememberLottieAnimatable()
+    val scope = rememberCoroutineScope()
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                scope.launch {
+                    lottieAnimatable.animate(
+                        composition = composition,
+                        speed = 1.5f,
+                        iterations = 1
+                    )
+                }
+                onClick?.invoke()
+            }
+    ) {
+        LottieAnimation(
+            composition = composition,
+            progress = { lottieAnimatable.progress }
+        )
+    }
 }

@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
+import cl.costostock.app.view.components.GraficoCircular
+import cl.costostock.app.view.components.SeccionGrafico
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Card
@@ -291,16 +293,16 @@ fun MisComprasScreen(
                 item {
                     Text("Tu impacto acumulado", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IndicadorCard("CO₂ evitado", estado.co2Total.formatoKg(), Icons.Filled.Eco, EcoGreen, Modifier.weight(1f))
-                        IndicadorCard("km en auto", "${Co2Calculator.kmEnAutoEquivalentes(estado.co2Total)}", Icons.Filled.DirectionsCar, EcoGreen, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IndicadorCard("Productos rescatados", "${estado.unidades}", Icons.Filled.ShoppingBag, PrimaryOrange, Modifier.weight(1f))
-                        IndicadorCard("Días de un árbol", "${Co2Calculator.diasDeArbolEquivalentes(estado.co2Total)}", Icons.Filled.Forest, EcoGreen, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
+                    GraficoCircular(
+                        titulo = "Resumen de Impacto Ambiental",
+                        secciones = listOf(
+                            SeccionGrafico("CO₂ evitado", estado.co2Total.toFloat().coerceAtLeast(0.1f), EcoGreen, Icons.Filled.Eco, "kg"),
+                            SeccionGrafico("Km en auto equivalentes", Co2Calculator.kmEnAutoEquivalentes(estado.co2Total).toFloat(), Color(0xFF2196F3), Icons.Filled.DirectionsCar, "km"),
+                            SeccionGrafico("Productos rescatados", estado.unidades.toFloat(), PrimaryOrange, Icons.Filled.ShoppingBag, "unidades"),
+                            SeccionGrafico("Días de un árbol equivalentes", Co2Calculator.diasDeArbolEquivalentes(estado.co2Total).toFloat(), Color(0xFF009688), Icons.Filled.Forest, "días")
+                        )
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Text("Historial de vouchers", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 items(estado.compras, key = { it.id }) { compra ->

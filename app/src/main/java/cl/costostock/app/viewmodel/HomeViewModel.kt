@@ -72,13 +72,12 @@ class HomeViewModel(
     private val tiendaSeleccionada = MutableStateFlow<Long?>(null)
     private var ubicacionSolicitada = false
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val baseData = combine(
         productoRepository.aprobados,
         tiendaRepository.tiendas,
         filtros,
-        ubicacion,
-        tiendaSeleccionada
-    ) { productos, tiendas, f, u, seleccion ->
+        ubicacion
+    ) { productos, tiendas, f, u ->
         val ahora = System.currentTimeMillis()
         fun distancia(c: Coordenada) = u.ubicacion?.let { Geo.distanciaKm(it, c) }
 
@@ -107,13 +106,6 @@ class HomeViewModel(
             .filter { RegionValparaiso.contiene(it.ubicacion) }
             .map { t -> TiendaConDistancia(t, distancia(t.ubicacion), vigentes.count { it.proveedorId == t.id }) }
             .let { lista ->
-                if (u.ubicacion != null) {
-                    lista.filter { it.distanciaKm == null || it.distanciaKm <= f.radioKm }
-                } else {
-                    lista
-                }
-            }
-            .let { lista ->
                 if (porCercania) lista.sortedBy { it.distanciaKm }
                 else lista.sortedByDescending { it.tienda.calificacion ?: 0.0 }
             }
@@ -122,12 +114,19 @@ class HomeViewModel(
             cargando = false,
             productos = filtrados,
             tiendas = tiendasRegion,
-            tiendaSeleccionadaId = seleccion,
+            tiendaSeleccionadaId = null,
             filtros = f,
             ubicacion = u.ubicacion,
             ubicando = u.ubicando,
             mensaje = u.mensaje
         )
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        baseData,
+        tiendaSeleccionada
+    ) { base, seleccion ->
+        base.copy(tiendaSeleccionadaId = seleccion)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun onBusquedaChange(v: String) = filtros.update { it.copy(busqueda = v) }

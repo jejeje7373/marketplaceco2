@@ -20,9 +20,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import cl.costostock.app.view.components.AnimatedCartIcon
 import cl.costostock.app.view.components.AnimatedUserIcon
-import cl.costostock.app.view.components.BotonLottie
-import cl.costostock.app.view.components.IconosLottie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -113,12 +112,10 @@ fun TopBarCostoStock(
                 ) {
                     AnimatedUserIcon(onClick = onPerfilClick)
 
-                    if (mostrarCarrito) BotonLottie(
-                        asset = IconosLottie.CARRITO,
-                        descripcion = "Carrito",
-                        onClick = onCarritoClick,
+                    if (mostrarCarrito) AnimatedCartIcon(
+                        size = 28.dp,
                         insignia = cantidadCarrito,
-                        modifier = Modifier.scale(escalaCarrito.value)
+                        onClick = onCarritoClick
                     )
                 }
             }

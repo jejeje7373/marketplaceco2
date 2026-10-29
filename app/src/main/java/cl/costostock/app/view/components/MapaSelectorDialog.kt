@@ -1,5 +1,6 @@
 package cl.costostock.app.view.components
 
+import android.location.Geocoder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,27 +26,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
-import cl.costostock.app.R
 import cl.costostock.app.domain.Geo
 import cl.costostock.app.domain.RegionValparaiso
 import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.Coordenada
 import cl.costostock.app.view.theme.PrimaryOrange
 import cl.costostock.app.view.theme.TextSecondary
-import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.CopyrightOverlay
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
 import java.util.Locale
 
-/** Diálogo interactivo con mapa para señalar/marcar una ubicación exacta sin tener que escribir. */
+/** Diálogo interactivo con Google Maps para señalar/marcar una ubicación exacta en el registro y publicación con Geocoder. */
 @Composable
 fun MapaSelectorDialog(
     ubicacionInicial: Coordenada?,
@@ -53,26 +50,29 @@ fun MapaSelectorDialog(
     onCerrar: () -> Unit
 ) {
     val context = LocalContext.current
-    var coordenadaSeleccionada by remember { mutableStateOf(ubicacionInicial ?: RegionValparaiso.CENTRO) }
-    val iconoPin = remember { ContextCompat.getDrawable(context, R.drawable.ic_pin_tienda_seleccionada) }
+    val inicial = ubicacionInicial ?: RegionValparaiso.CENTRO
+    var coordenadaSeleccionada by remember { mutableStateOf(inicial) }
+    var direccionDetectada by remember { mutableStateOf("Ubicación en mapa") }
 
-    val mapa = remember {
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            isTilesScaledToDpi = true
-            minZoomLevel = 9.0
-            maxZoomLevel = 19.0
-            setScrollableAreaLimitDouble(
-                BoundingBox(
-                    RegionValparaiso.LAT_NORTE, RegionValparaiso.LON_ESTE,
-                    RegionValparaiso.LAT_SUR, RegionValparaiso.LON_OESTE
-                )
-            )
-            controller.setZoom(13.0)
-            controller.setCenter(GeoPoint(coordenadaSeleccionada.latitud, coordenadaSeleccionada.longitud))
-            overlays.add(CopyrightOverlay(context))
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(inicial.latitud, inicial.longitud), 13f)
+    }
+
+    // Función de geocodificación inversa para convertir lat/lon en dirección real
+    fun actualizarDireccion(coord: Coordenada) {
+        try {
+            val geocoder = Geocoder(context, Locale("es", "CL"))
+            val addresses = geocoder.getFromLocation(coord.latitud, coord.longitud, 1)
+            val address = addresses?.firstOrNull()
+            if (address != null) {
+                val calle = address.thoroughfare ?: address.featureName ?: "Calle sin nombre"
+                val numero = address.subThoroughfare ?: ""
+                direccionDetectada = if (numero.isNotEmpty()) "$calle $numero" else calle
+            } else {
+                direccionDetectada = "Ubicación (${coord.latitud.format(4)}, ${coord.longitud.format(4)})"
+            }
+        } catch (_: Exception) {
+            direccionDetectada = "Ubicación (${coord.latitud.format(4)}, ${coord.longitud.format(4)})"
         }
     }
 
@@ -87,33 +87,23 @@ fun MapaSelectorDialog(
         ) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
-                    AndroidView(
-                        factory = {
-                            mapa.apply {
-                                val receiver = object : MapEventsReceiver {
-                                    override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                                        p?.let {
-                                            coordenadaSeleccionada = Coordenada(it.latitude, it.longitude)
-                                        }
-                                        return true
-                                    }
-                                    override fun longPressHelper(p: GeoPoint?): Boolean = false
-                                }
-                                overlays.add(MapEventsOverlay(receiver))
-                            }
-                        },
-                        update = { vista ->
-                            vista.overlays.removeAll { it is Marker }
-                            vista.overlays.add(Marker(vista).apply {
-                                position = GeoPoint(coordenadaSeleccionada.latitud, coordenadaSeleccionada.longitud)
-                                title = "Punto seleccionado"
-                                icon = iconoPin
-                                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                            })
-                            vista.invalidate()
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    GoogleMap(
+                        modifier = Modifier.fillMaxSize(),
+                        cameraPositionState = cameraPositionState,
+                        uiSettings = MapUiSettings(zoomControlsEnabled = true, myLocationButtonEnabled = false),
+                        properties = MapProperties(isMyLocationEnabled = false),
+                        onMapClick = { latLng ->
+                            val nuevaCoord = Coordenada(latLng.latitude, latLng.longitude)
+                            coordenadaSeleccionada = nuevaCoord
+                            actualizarDireccion(nuevaCoord)
+                        }
+                    ) {
+                        Marker(
+                            state = MarkerState(position = LatLng(coordenadaSeleccionada.latitud, coordenadaSeleccionada.longitud)),
+                            title = direccionDetectada,
+                            snippet = "Ubicación elegida"
+                        )
+                    }
                 }
 
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -121,15 +111,14 @@ fun MapaSelectorDialog(
                         Geo.distanciaKm(coord, coordenadaSeleccionada)
                     }?.key ?: "Viña del Mar"
 
-                    Text("📍 Toca el mapa para señalar la ubicación", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("📍 $direccionDetectada", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text("Comuna detectada: $comunaCercana", color = TextSecondary, fontSize = 12.sp)
 
                     Spacer(Modifier.height(10.dp))
 
                     Button(
                         onClick = {
-                            val direccion = "Ubicación en mapa (${coordenadaSeleccionada.latitud.format(4)}, ${coordenadaSeleccionada.longitud.format(4)})"
-                            onUbicacionSeleccionada(coordenadaSeleccionada, direccion, comunaCercana)
+                            onUbicacionSeleccionada(coordenadaSeleccionada, direccionDetectada, comunaCercana)
                             onCerrar()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryOrange),
