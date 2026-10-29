@@ -69,7 +69,7 @@ Al enviar un formulario con errores, la tarjeta se **sacude** como retroalimenta
 | **Galería** | Elegir una foto existente con el selector del sistema | no requiere permiso |
 | **Notificaciones** | Aviso de voucher emitido y de ofertas del carrito por vencer | `POST_NOTIFICATIONS` (Android 13+) |
 | **Vibración** | Retroalimentación háptica al confirmar la compra | `VIBRATE` |
-| **Mapa interactivo** | Mapa de OpenStreetMap (osmdroid, sin API key) con las tiendas de la V Región | `INTERNET`, `ACCESS_NETWORK_STATE` |
+| **Mapa interactivo** | Mapa de Google maps ( Maps SDK for Android API key) con las tiendas de la V Región | `INTERNET`, `ACCESS_NETWORK_STATE` |
 | **Mapas (intent)** | Botón “Cómo llegar” a la tienda o al punto de retiro | — |
 
 Si el usuario niega un permiso, la app sigue funcionando y muestra un mensaje explicativo.
@@ -146,7 +146,7 @@ Tests unitarios (validaciones, límites de la V Región y cálculo de CO₂):
 ```
 
 ## Tecnologías
-Kotlin · Jetpack Compose · Material 3 · MVVM · StateFlow · Navigation Compose · Room (KSP) · Coil · osmdroid (OpenStreetMap) · Coroutines
+Kotlin · Jetpack Compose · Material 3 · MVVM · StateFlow · Navigation Compose · Room (KSP) · Coil · osmdroid (OpenStreetMap) · Coroutines ·Lottie
 
 ## Pendiente para la Evaluación Final Transversal
 - Conexión remota con Retrofit a los microservicios Spring Boot (sincronizar promociones con la web).
