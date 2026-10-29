@@ -13,7 +13,7 @@ las publicaciones solo admiten comunas de la V Región y un punto de retiro por 
 ## Integrantes
 
 | Nombre | 
-|---|---|
+|---|
 | Aym Cubillos |
 | Lucas sepulveda | 
 | Martin tellez | 
