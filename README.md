@@ -12,10 +12,11 @@ las publicaciones solo admiten comunas de la V Región y un punto de retiro por 
 
 ## Integrantes
 
-| Nombre | Rol en el equipo |
+| Nombre | 
 |---|---|
-| _Nombre Apellido 1_ | _completar_ |
-| _Nombre Apellido 2_ | _completar_ |
+| Aym Cubillos |
+| Lucas sepulveda | 
+| Martin tellez | 
 
 Planificación en Trello: _pegar aquí el enlace al tablero_
 
