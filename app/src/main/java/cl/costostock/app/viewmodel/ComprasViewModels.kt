@@ -1,5 +1,6 @@
 package cl.costostock.app.viewmodel
 
+import cl.costostock.app.model.EstadoVoucher
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,8 +26,12 @@ data class VoucherUiState(
     val compra: Compra? = null,
     val nombresTiendas: Map<Long, String> = emptyMap(),
     val calificaciones: Map<Long, Int> = emptyMap(),
-    val mensaje: String? = null
+    val mensaje: String? = null,
+    val procesando: Boolean = false,
+    val anulado: Boolean = false
 ) {
+    val puedeModificarse: Boolean get() = compra?.estado == EstadoVoucher.EMITIDO
+
     /** Tiendas involucradas en la compra, para calificarlas una por una. */
     val tiendasDeLaCompra: List<Long> get() = compra?.items?.map { it.proveedorId }?.distinct().orEmpty()
 }
@@ -34,12 +39,14 @@ data class VoucherUiState(
 /** Muestra el voucher digital de retiro y permite calificar a cada tienda con estrellas. */
 class VoucherViewModel(
     savedStateHandle: SavedStateHandle,
-    compraRepository: CompraRepository,
+    private val compraRepository: CompraRepository,
     private val tiendaRepository: TiendaRepository,
     private val authRepository: AuthRepository
 ) : ViewModel() {
     private val compraId: Long = checkNotNull(savedStateHandle["compraId"])
     private val mensaje = MutableStateFlow<String?>(null)
+    private val procesando = MutableStateFlow(false)
+    private val anulado = MutableStateFlow(false)
 
     val uiState: StateFlow<VoucherUiState> = combine(
         compraRepository.compra(compraId),
@@ -54,7 +61,32 @@ class VoucherViewModel(
             calificaciones = calificaciones,
             mensaje = m
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VoucherUiState())
+    }.combine(procesando) { s, p -> s.copy(procesando = p) }
+        .combine(anulado) { s, a -> s.copy(anulado = a) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VoucherUiState())
+
+    /** PATCH /api/vouchers/{codigo}/estado: pasa a RETIRADO. */
+    fun marcarRetirado() {
+        val codigo = uiState.value.compra?.codigoVoucher ?: return
+        procesando.value = true
+        viewModelScope.launch {
+            mensaje.value = compraRepository.marcarRetirado(codigo)
+                .fold({ "Retiro confirmado. ¡Gracias por evitar desperdicio! 🌱" }, { it.message })
+            procesando.value = false
+        }
+    }
+
+    /** DELETE /api/vouchers/{codigo}: anula la compra y el stock vuelve a la oferta. */
+    fun anular() {
+        val codigo = uiState.value.compra?.codigoVoucher ?: return
+        procesando.value = true
+        viewModelScope.launch {
+            compraRepository.anular(codigo)
+                .onSuccess { anulado.value = true }
+                .onFailure { mensaje.value = it.message }
+            procesando.value = false
+        }
+    }
 
     fun calificar(proveedorId: Long, estrellas: Int) {
         if (!Validators.calificacion(estrellas).esValido) return
@@ -82,9 +114,17 @@ data class ComprasUiState(
 /** Historial de compras e impacto ambiental acumulado del comprador. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComprasViewModel(
-    compraRepository: CompraRepository,
-    authRepository: AuthRepository
+    private val compraRepository: CompraRepository,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
+
+    init {
+        // GET /api/vouchers?usuarioId= : actualiza el estado de los vouchers guardados en Room
+        viewModelScope.launch {
+            authRepository.usuarioActual.first()?.let { compraRepository.sincronizarVouchers(it.id) }
+        }
+    }
+
     val uiState: StateFlow<ComprasUiState> = authRepository.usuarioActual
         .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else compraRepository.compras(u.id) }
         .map { ComprasUiState(cargando = false, compras = it) }

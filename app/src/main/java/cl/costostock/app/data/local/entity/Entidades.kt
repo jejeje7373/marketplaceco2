@@ -90,7 +90,9 @@ data class CompraEntity(
     val fecha: Long,
     val total: Int,
     val co2TotalKg: Double,
-    val ultimos4Tarjeta: String   // solo se guardan los últimos 4 dígitos
+    val ultimos4Tarjeta: String,  // solo se guardan los últimos 4 dígitos
+    // Estado del voucher en ms-vouchers: EMITIDO o RETIRADO
+    val estado: String = "EMITIDO"
 )
 
 @Entity(

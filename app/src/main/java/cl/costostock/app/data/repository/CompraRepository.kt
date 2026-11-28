@@ -1,27 +1,39 @@
 package cl.costostock.app.data.repository
 
-import androidx.room.withTransaction
-import cl.costostock.app.data.local.AppDatabase
+import cl.costostock.app.data.local.Transaccion
 import cl.costostock.app.data.local.aModelo
+import cl.costostock.app.data.local.dao.CarritoDao
+import cl.costostock.app.data.local.dao.CompraDao
+import cl.costostock.app.data.local.dao.ProductoDao
 import cl.costostock.app.data.local.entity.CarritoItemEntity
-import cl.costostock.app.data.local.entity.CompraEntity
-import cl.costostock.app.data.local.entity.CompraItemEntity
 import cl.costostock.app.data.local.entity.MetricasVentas
-import cl.costostock.app.domain.co2.Co2Calculator
+import cl.costostock.app.data.remote.ErrorRemoto
+import cl.costostock.app.data.remote.aEntidad
+import cl.costostock.app.data.remote.api.VouchersApiService
+import cl.costostock.app.data.remote.dto.CambioEstadoVoucherDto
+import cl.costostock.app.data.remote.dto.CrearVoucherDto
+import cl.costostock.app.data.remote.dto.ItemVoucherRequestDto
+import cl.costostock.app.data.remote.dto.VoucherDto
+import cl.costostock.app.data.remote.exigirExito
+import cl.costostock.app.data.remote.llamarApi
 import cl.costostock.app.model.Compra
+import cl.costostock.app.model.EstadoVoucher
 import cl.costostock.app.model.ItemCarrito
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.Locale
-import kotlin.random.Random
 
-/** Carrito, pasarela de pago simulada y emisión de vouchers. */
-class CompraRepository(private val db: AppDatabase) {
-
-    private val carritoDao = db.carritoDao()
-    private val compraDao = db.compraDao()
-    private val productoDao = db.productoDao()
+/**
+ * Carrito (solo local, en Room) y compras.
+ * Los vouchers se emiten en el microservicio ms-vouchers y se guarda una copia en Room
+ * para ver el historial sin conexión.
+ */
+class CompraRepository(
+    private val carritoDao: CarritoDao,
+    private val compraDao: CompraDao,
+    private val productoDao: ProductoDao,
+    private val vouchersApi: VouchersApiService,
+    private val transaccion: Transaccion
+) {
 
     // ---------- Carrito ----------
 
@@ -55,57 +67,67 @@ class CompraRepository(private val db: AppDatabase) {
 
     suspend fun quitar(itemId: Long) = carritoDao.eliminar(itemId)
 
-    // ---------- Compra ----------
+    // ---------- Compra (POST /api/vouchers) ----------
 
     /**
-     * Simula la pasarela de pago y, si todo es válido, en una sola transacción:
-     * descuenta stock, registra la compra con su CO2 evitado y vacía el carrito.
+     * 1) Valida el carrito localmente.
+     * 2) ms-vouchers revisa el stock con ms-ofertas, lo descuenta y emite el voucher.
+     * 3) Se guarda una copia del voucher en Room, se descuenta el stock local y se vacía el carrito
+     *    en una sola transacción.
      */
     suspend fun pagar(usuarioId: Long, ultimos4Tarjeta: String): Result<Long> {
-        delay(1_500) // tiempo de respuesta simulado de la pasarela de pago
-        return try {
-            val compraId = db.withTransaction {
-                val items = carritoDao.obtenerItems(usuarioId)
-                check(items.isNotEmpty()) { "Tu carrito está vacío" }
-                val ahora = System.currentTimeMillis()
-                items.forEach { item ->
-                    check(item.producto.vigenciaHasta > ahora) {
-                        "La oferta de ${item.producto.nombre} ya expiró"
-                    }
-                    val filas = productoDao.descontarStock(item.producto.id, item.item.cantidad)
-                    check(filas == 1) { "No hay stock suficiente de ${item.producto.nombre}" }
-                }
-                val co2Items = items.map {
-                    Co2Calculator.co2Evitado(it.producto.co2PorUnidadKg, it.item.cantidad)
-                }
-                val id = compraDao.insertarCompra(
-                    CompraEntity(
-                        usuarioId = usuarioId,
-                        codigoVoucher = generarCodigo(),
-                        fecha = ahora,
-                        total = items.sumOf { it.producto.precioOferta * it.item.cantidad },
-                        co2TotalKg = co2Items.sum(),
-                        ultimos4Tarjeta = ultimos4Tarjeta
-                    )
+        val items = carritoDao.obtenerItems(usuarioId)
+        if (items.isEmpty()) return Result.failure(IllegalStateException("Tu carrito está vacío"))
+        val ahora = System.currentTimeMillis()
+        items.firstOrNull { it.producto.vigenciaHasta <= ahora }?.let {
+            return Result.failure(IllegalStateException("La oferta de ${it.producto.nombre} ya expiró"))
+        }
+
+        val voucher = llamarApi {
+            vouchersApi.crear(
+                CrearVoucherDto(
+                    usuarioId = usuarioId,
+                    items = items.map { ItemVoucherRequestDto(it.producto.id, it.item.cantidad) }
                 )
-                compraDao.insertarItems(items.mapIndexed { i, it ->
-                    CompraItemEntity(
-                        compraId = id,
-                        productoId = it.producto.id,
-                        proveedorId = it.producto.proveedorId,
-                        nombreProducto = it.producto.nombre,
-                        cantidad = it.item.cantidad,
-                        precioUnitario = it.producto.precioOferta,
-                        co2Kg = co2Items[i],
-                        puntoRetiro = "${it.producto.puntoRetiro}, ${it.producto.comuna}"
-                    )
-                })
-                carritoDao.vaciar(usuarioId)
-                id
-            }
-            Result.success(compraId)
-        } catch (e: IllegalStateException) {
-            Result.failure(e)
+            )
+        }.getOrElse { return Result.failure(it) }
+
+        val compraId = transaccion.ejecutar {
+            items.forEach { productoDao.descontarStock(it.producto.id, it.item.cantidad) }
+            val id = guardarCopiaLocal(voucher, ultimos4Tarjeta)
+            carritoDao.vaciar(usuarioId)
+            id
+        }
+        return Result.success(compraId)
+    }
+
+    // ---------- Vouchers (GET, PATCH y DELETE en ms-vouchers) ----------
+
+    /** GET /api/vouchers?usuarioId= : trae los estados actualizados y los vouchers que falten en Room. */
+    suspend fun sincronizarVouchers(usuarioId: Long): Result<Int> = llamarApi {
+        val remotos = vouchersApi.listarDeUsuario(usuarioId)
+        remotos.forEach { v ->
+            val local = compraDao.obtenerPorCodigo(v.codigo)
+            if (local == null) guardarCopiaLocal(v, ultimos4Tarjeta = "----")
+            else if (local.estado != v.estado) compraDao.actualizarEstado(v.codigo, v.estado)
+        }
+        remotos.size
+    }
+
+    /** PATCH /api/vouchers/{codigo}/estado: el comprador confirma que retiró sus productos. */
+    suspend fun marcarRetirado(codigo: String): Result<Unit> = llamarApi {
+        val actualizado = vouchersApi.cambiarEstado(codigo, CambioEstadoVoucherDto(EstadoVoucher.RETIRADO.name))
+        compraDao.actualizarEstado(codigo, actualizado.estado)
+    }
+
+    /** DELETE /api/vouchers/{codigo}: anula la compra; el servidor devuelve el stock a ms-ofertas. */
+    suspend fun anular(codigo: String): Result<Unit> = llamarApi {
+        vouchersApi.anular(codigo).exigirExito()
+        val local = compraDao.obtenerPorCodigo(codigo)
+            ?: throw ErrorRemoto("El voucher $codigo no está en este teléfono")
+        transaccion.ejecutar {
+            compraDao.obtenerItems(local.id).forEach { productoDao.reponerStock(it.productoId, it.cantidad) }
+            compraDao.eliminarPorCodigo(codigo)
         }
     }
 
@@ -117,9 +139,9 @@ class CompraRepository(private val db: AppDatabase) {
     fun metricasProveedor(proveedorId: Long): Flow<MetricasVentas> =
         compraDao.observarMetricasProveedor(proveedorId)
 
-    private fun generarCodigo(): String {
-        val letras = ('A'..'Z').filter { it != 'O' && it != 'I' }
-        val parte = (1..4).map { letras.random() }.joinToString("")
-        return String.format(Locale.US, "CS-%s-%04d", parte, Random.nextInt(0, 10_000))
+    private suspend fun guardarCopiaLocal(voucher: VoucherDto, ultimos4Tarjeta: String): Long {
+        val id = compraDao.insertarCompra(voucher.aEntidad(ultimos4Tarjeta))
+        compraDao.insertarItems(voucher.items.map { it.aEntidad(id) })
+        return id
     }
 }

@@ -38,6 +38,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,8 +93,47 @@ fun PanelProveedorScreen(
     viewModel: PanelProveedorViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val estado by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var editando by remember { mutableStateOf<Producto?>(null) }
+    var eliminando by remember { mutableStateOf<Producto?>(null) }
+
+    LaunchedEffect(estado.mensaje) {
+        estado.mensaje?.let {
+            snackbar.showSnackbar(it)
+            viewModel.mensajeMostrado()
+        }
+    }
+
+    // Diálogo de edición: PUT /api/ofertas/{id}
+    editando?.let { producto ->
+        EditarOfertaDialog(
+            producto = producto,
+            onGuardar = { descripcion, precio, stock ->
+                viewModel.editar(producto, descripcion, precio, stock)
+                editando = null
+            },
+            onCerrar = { editando = null }
+        )
+    }
+    // Confirmación de borrado: DELETE /api/ofertas/{id}
+    eliminando?.let { producto ->
+        AlertDialog(
+            onDismissRequest = { eliminando = null },
+            title = { Text("Eliminar oferta") },
+            text = { Text("¿Eliminar \"${producto.nombre}\"? Se borrará del servidor y dejará de verse en la app.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.eliminar(producto)
+                    eliminando = null
+                }) { Text("Eliminar", color = BadgeRed) }
+            },
+            dismissButton = { TextButton(onClick = { eliminando = null }) { Text("Cancelar") } }
+        )
+    }
+
     Scaffold(
         topBar = { CostoTopBar(estado.usuario?.nombreComercial ?: "Mi tienda") },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onPublicar,
@@ -139,15 +193,30 @@ fun PanelProveedorScreen(
                     )
                 }
             }
+            if (estado.procesando) {
+                item { LinearProgressIndicator(color = PrimaryOrange, modifier = Modifier.fillMaxWidth()) }
+            }
             items(estado.productos, key = { it.id }) { producto ->
-                PublicacionItem(producto, onClick = { onProducto(producto.id) }, modifier = Modifier.animateItem())
+                PublicacionItem(
+                    producto,
+                    onClick = { onProducto(producto.id) },
+                    onEditar = { editando = producto },
+                    onEliminar = { eliminando = producto },
+                    modifier = Modifier.animateItem()
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PublicacionItem(producto: Producto, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PublicacionItem(
+    producto: Producto,
+    onClick: () -> Unit,
+    onEditar: () -> Unit,
+    onEliminar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val etiqueta = producto.etiquetaEstado()
     val color = when (etiqueta) {
         "Activa" -> SuccessGreen
@@ -174,12 +243,60 @@ private fun PublicacionItem(producto: Producto, onClick: () -> Unit, modifier: M
                 Text("${producto.precioOferta.formatoPrecio()} · stock ${producto.stock}", color = PriceOrange, fontSize = 13.sp)
                 ContadorRegresivo(producto.vigenciaHasta)
             }
-            Text(
-                etiqueta, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    etiqueta, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Row {
+                    IconButton(onClick = onEditar, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Editar oferta", tint = PrimaryOrange)
+                    }
+                    IconButton(onClick = onEliminar, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Eliminar oferta", tint = BadgeRed)
+                    }
+                }
+            }
         }
     }
+}
+
+/** Formulario para editar una oferta publicada (descripción, precio de oferta y stock). */
+@Composable
+private fun EditarOfertaDialog(
+    producto: Producto,
+    onGuardar: (descripcion: String, precioOferta: String, stock: String) -> Unit,
+    onCerrar: () -> Unit
+) {
+    var descripcion by remember { mutableStateOf(producto.descripcion) }
+    var precio by remember { mutableStateOf(producto.precioOferta.toString()) }
+    var stock by remember { mutableStateOf(producto.stock.toString()) }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Editar \"${producto.nombre}\"") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = descripcion, onValueChange = { descripcion = it },
+                    label = { Text("Descripción") }, minLines = 2
+                )
+                OutlinedTextField(
+                    value = precio, onValueChange = { precio = it.filter(Char::isDigit) },
+                    label = { Text("Precio oferta (original ${producto.precioOriginal.formatoPrecio()})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true
+                )
+                OutlinedTextField(
+                    value = stock, onValueChange = { stock = it.filter(Char::isDigit) },
+                    label = { Text("Stock") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onGuardar(descripcion, precio, stock) }) { Text("Guardar", color = PrimaryOrange) }
+        },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar") } }
+    )
 }

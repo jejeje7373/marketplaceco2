@@ -21,6 +21,18 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -54,6 +66,7 @@ import cl.costostock.app.viewmodel.AppViewModelProvider
 import cl.costostock.app.viewmodel.HomeViewModel
 
 @Suppress("UNUSED_PARAMETER")
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     usuario: Usuario?,
@@ -134,7 +147,10 @@ fun HomeScreen(
         floatingActionButton = { WhatsAppFab() },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { paddingValues ->
-        Box(
+        // Deslizar hacia abajo vuelve a pedir las ofertas al microservicio ms-ofertas
+        PullToRefreshBox(
+            isRefreshing = estado.sincronizando,
+            onRefresh = viewModel::sincronizar,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
@@ -169,6 +185,11 @@ fun HomeScreen(
                         },
                         onLimpiarFiltros = viewModel::limpiarFiltros
                     )
+                }
+                if (estado.sinConexion) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "sin_conexion") {
+                        AvisoSinConexion(onReintentar = viewModel::sincronizar)
+                    }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
@@ -218,6 +239,29 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Aviso cuando el microservicio no responde: la app sigue funcionando con los datos de Room. */
+@Composable
+private fun AvisoSinConexion(onReintentar: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Icon(Icons.Filled.CloudOff, contentDescription = null, tint = PrimaryOrange)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Sin conexión con el servidor. Mostrando ofertas guardadas.",
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onReintentar) { Text("Reintentar", color = PrimaryOrange) }
         }
     }
 }

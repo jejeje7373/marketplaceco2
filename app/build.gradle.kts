@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.ksp)
+    jacoco
 }
+
+/** Lee un archivo .properties de la raíz del proyecto (vacío si no existe). */
+fun propiedades(nombre: String) = Properties().apply {
+    rootProject.file(nombre).takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+// Dirección del computador donde corren los microservicios.
+// 10.0.2.2 es el "localhost" del computador visto desde el emulador de Android.
+// Para un teléfono físico: agregar costostock.api.host=<IP del computador> en local.properties.
+val hostApi: String = propiedades("local.properties").getProperty("costostock.api.host", "10.0.2.2")
+
+// Datos de la llave de firma (keystore.properties + keystore/costostock-release.jks)
+val firma = propiedades("keystore.properties")
 
 android {
     namespace = "cl.costostock.app"
@@ -12,15 +28,37 @@ android {
         applicationId = "cl.costostock.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // URLs base de Retrofit: microservicios propios y API externa
+        buildConfigField("String", "API_OFERTAS_URL", "\"http://$hostApi:8081/\"")
+        buildConfigField("String", "API_VOUCHERS_URL", "\"http://$hostApi:8082/\"")
+        buildConfigField("String", "API_CLIMA_URL", "\"https://api.open-meteo.com/\"")
+    }
+
+    signingConfigs {
+        if (firma.isNotEmpty()) {
+            create("release") {
+                storeFile = rootProject.file(firma.getProperty("storeFile"))
+                storePassword = firma.getProperty("storePassword")
+                keyAlias = firma.getProperty("keyAlias")
+                keyPassword = firma.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Reporte de cobertura de las pruebas unitarias (JaCoCo)
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = false
+            // APK firmado con la llave .jks del proyecto
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -31,6 +69,15 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            // Las clases de Android (Log, etc.) devuelven valores por defecto en las pruebas JVM
+            isReturnDefaultValues = true
+            all { it.jvmArgs("-Dnet.bytebuddy.experimental=true") }
+        }
     }
 }
 
@@ -79,8 +126,47 @@ dependencies {
     // Íconos animados con Lottie (archivos .json en src/main/assets)
     implementation(libs.lottieCompose)
 
+    // Consumo de APIs REST: microservicios propios (Spring Boot) y API externa de clima
+    implementation(libs.retrofit)
+    implementation(libs.retrofitGson)
+    implementation(libs.okhttpLogging)
+
+    // Pruebas unitarias: JUnit + MockK (mocks) + corrutinas de prueba
     testImplementation(libs.junit)
     testImplementation(libs.coroutinesTest)
+    testImplementation(libs.mockk)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+}
+
+/**
+ * Reporte de cobertura de las pruebas unitarias sobre la lógica de la app:
+ * ViewModel, Repository, capa remota (Retrofit) y dominio.
+ * No incluye pantallas Compose, interfaces Retrofit ni DTOs (no tienen lógica).
+ *
+ * Ejecutar:  ./gradlew reporteCobertura
+ * Resultado: app/build/reports/jacoco/reporteCobertura/html/index.html
+ */
+tasks.register<JacocoReport>("reporteCobertura") {
+    group = "verification"
+    description = "Cobertura de pruebas de ViewModel, Repository, remoto y dominio"
+    dependsOn("testDebugUnitTest")
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) {
+            include(
+                "cl/costostock/app/viewmodel/**",
+                "cl/costostock/app/data/repository/**",
+                "cl/costostock/app/data/remote/**",
+                "cl/costostock/app/domain/**"
+            )
+            exclude("**/AppViewModelProvider*", "**/RetrofitClient*", "**/remote/api/**", "**/remote/dto/**")
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(layout.buildDirectory.file("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"))
+    reports {
+        html.required.set(true)
+        csv.required.set(true)
+        xml.required.set(false)
+    }
 }

@@ -1,5 +1,10 @@
 package cl.costostock.app.viewmodel
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import cl.costostock.app.domain.clima.InterpreteClima
+import cl.costostock.app.domain.clima.Clima
+import cl.costostock.app.data.repository.ClimaRepository
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,7 +53,8 @@ data class DetalleUiState(
     val tienda: Tienda? = null,
     val usuario: Usuario? = null,
     val preguntas: List<Pregunta> = emptyList(),
-    val form: FormDetalle = FormDetalle()
+    val form: FormDetalle = FormDetalle(),
+    val clima: EstadoClima = EstadoClima.Cargando
 ) {
     val esComprador: Boolean get() = usuario?.rol == Rol.COMPRADOR
     val esDueno: Boolean get() = usuario != null && producto?.proveedorId == usuario.id
@@ -59,17 +65,26 @@ data class DetalleUiState(
         get() = producto?.let { Co2Calculator.co2Evitado(it.co2PorUnidadKg, form.cantidad) } ?: 0.0
 }
 
+/** Clima del punto de retiro (API externa Open-Meteo). */
+sealed interface EstadoClima {
+    data object Cargando : EstadoClima
+    data class Listo(val clima: Clima, val recomendacion: String) : EstadoClima
+    data class Error(val mensaje: String) : EstadoClima
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetalleProductoViewModel(
     savedStateHandle: SavedStateHandle,
     private val productoRepository: ProductoRepository,
     private val compraRepository: CompraRepository,
     private val authRepository: AuthRepository,
-    private val tiendaRepository: TiendaRepository
+    private val tiendaRepository: TiendaRepository,
+    private val climaRepository: ClimaRepository
 ) : ViewModel() {
 
     private val productoId: Long = checkNotNull(savedStateHandle["productoId"])
     private val form = MutableStateFlow(FormDetalle())
+    private val clima = MutableStateFlow<EstadoClima>(EstadoClima.Cargando)
 
     private val producto = productoRepository.producto(productoId)
 
@@ -90,7 +105,27 @@ class DetalleProductoViewModel(
             cargando = false, producto = producto, tienda = tienda,
             usuario = usuario, preguntas = preguntas, form = f
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetalleUiState())
+    }.combine(clima) { estado, c -> estado.copy(clima = c) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetalleUiState())
+
+    init {
+        // el clima se consulta una vez, cuando se conoce la ubicación del producto
+        viewModelScope.launch {
+            val p = producto.filterNotNull().first()
+            cargarClima(p)
+        }
+    }
+
+    /** Consulta la API externa con las coordenadas del punto de retiro. */
+    fun cargarClima(p: Producto) {
+        clima.value = EstadoClima.Cargando
+        viewModelScope.launch {
+            clima.value = climaRepository.climaActual(p.latitud, p.longitud).fold(
+                onSuccess = { EstadoClima.Listo(it, InterpreteClima.recomendacion(it, p.categoria)) },
+                onFailure = { EstadoClima.Error("No se pudo obtener el clima del punto de retiro") }
+            )
+        }
+    }
 
     fun cambiarCantidad(delta: Int) {
         val stock = uiState.value.producto?.stock ?: return

@@ -43,7 +43,10 @@ data class HomeUiState(
     val categorias: List<String> = listOf(Catalogos.TODAS_CATEGORIAS) + Catalogos.categorias,
     val ubicacion: Coordenada? = null,
     val ubicando: Boolean = false,
-    val mensaje: String? = null
+    val mensaje: String? = null,
+    // estado de la conexión con el microservicio ms-ofertas
+    val sincronizando: Boolean = false,
+    val sinConexion: Boolean = false
 ) {
     val ordenandoPorCercania: Boolean get() = filtros.ordenarPorCercania && ubicacion != null
     val ubicacionEnRegion: Boolean get() = ubicacion?.let(RegionValparaiso::contiene) == true
@@ -61,8 +64,15 @@ private data class EstadoUbicacion(
  * Inicio del comprador: mapa de tiendas y ofertas, solo de la Región de Valparaíso.
  * Si el usuario comparte su ubicación, las tiendas y ofertas más cercanas aparecen primero.
  */
+/** Resultado de la última sincronización con el microservicio de ofertas. */
+private data class EstadoSincronizacion(
+    val cargando: Boolean = false,
+    val sinConexion: Boolean = false,
+    val mensaje: String? = null
+)
+
 class HomeViewModel(
-    productoRepository: ProductoRepository,
+    private val productoRepository: ProductoRepository,
     tiendaRepository: TiendaRepository,
     private val ubicacionHelper: UbicacionHelper
 ) : ViewModel() {
@@ -71,6 +81,29 @@ class HomeViewModel(
     private val ubicacion = MutableStateFlow(EstadoUbicacion(ubicacion = ubicacionHelper.ultimaUbicacion))
     private val tiendaSeleccionada = MutableStateFlow<Long?>(null)
     private var ubicacionSolicitada = false
+    private val sincronizacion = MutableStateFlow(EstadoSincronizacion())
+
+    init {
+        sincronizar()
+    }
+
+    /** Descarga las ofertas del microservicio. Si falla, se siguen mostrando las guardadas en Room. */
+    fun sincronizar() {
+        if (sincronizacion.value.cargando) return
+        sincronizacion.update { it.copy(cargando = true) }
+        viewModelScope.launch {
+            val resultado = productoRepository.sincronizar()
+            sincronizacion.value = resultado.fold(
+                onSuccess = { EstadoSincronizacion() },
+                onFailure = {
+                    EstadoSincronizacion(
+                        sinConexion = true,
+                        mensaje = "Sin conexión con el servidor: se muestran las ofertas guardadas en el teléfono"
+                    )
+                }
+            )
+        }
+    }
 
     private val baseData = combine(
         productoRepository.aprobados,
@@ -124,16 +157,25 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> = combine(
         baseData,
-        tiendaSeleccionada
-    ) { base, seleccion ->
-        base.copy(tiendaSeleccionadaId = seleccion)
+        tiendaSeleccionada,
+        sincronizacion
+    ) { base, seleccion, sync ->
+        base.copy(
+            tiendaSeleccionadaId = seleccion,
+            sincronizando = sync.cargando,
+            sinConexion = sync.sinConexion,
+            mensaje = base.mensaje ?: sync.mensaje
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun onBusquedaChange(v: String) = filtros.update { it.copy(busqueda = v) }
     fun onCategoriaChange(v: String) = filtros.update { it.copy(categoria = v) }
     fun onRadioKmChange(km: Double) = filtros.update { it.copy(radioKm = km) }
     fun limpiarFiltros() = filtros.update { FiltrosHome(ordenarPorCercania = it.ordenarPorCercania, radioKm = it.radioKm) }
-    fun mensajeMostrado() = ubicacion.update { it.copy(mensaje = null) }
+    fun mensajeMostrado() {
+        ubicacion.update { it.copy(mensaje = null) }
+        sincronizacion.update { it.copy(mensaje = null) }
+    }
 
     fun seleccionarTienda(id: Long?) {
         tiendaSeleccionada.value = id

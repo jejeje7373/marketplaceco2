@@ -100,8 +100,15 @@ data class Compra(
     val total: Int,
     val co2TotalKg: Double,
     val ultimos4Tarjeta: String,
-    val items: List<ItemCompra>
+    val items: List<ItemCompra>,
+    val estado: EstadoVoucher = EstadoVoucher.EMITIDO
 )
+
+/** Estado del voucher en el microservicio ms-vouchers. */
+enum class EstadoVoucher(val etiqueta: String) {
+    EMITIDO("Listo para retiro"),
+    RETIRADO("Retirado")
+}
 
 data class Pregunta(
     val id: Long,

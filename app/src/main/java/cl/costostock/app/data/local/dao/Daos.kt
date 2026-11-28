@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import cl.costostock.app.data.local.entity.CarritoConProducto
 import cl.costostock.app.data.local.entity.CarritoItemEntity
 import cl.costostock.app.data.local.entity.CompraConItems
@@ -51,6 +52,23 @@ interface ProductoDao {
 
     @Insert
     suspend fun insertarTodos(productos: List<ProductoEntity>)
+
+    /** Inserta o actualiza (sin borrar la fila, así el carrito que apunta al producto se mantiene). */
+    @Upsert
+    suspend fun upsert(producto: ProductoEntity)
+
+    @Upsert
+    suspend fun upsertTodos(productos: List<ProductoEntity>)
+
+    /** Borra del caché local las ofertas que ya no existen en el microservicio. */
+    @Query("DELETE FROM productos WHERE id NOT IN (:ids)")
+    suspend fun eliminarExcepto(ids: List<Long>)
+
+    @Query("DELETE FROM productos WHERE id = :id")
+    suspend fun eliminar(id: Long)
+
+    @Query("UPDATE productos SET stock = stock + :cantidad WHERE id = :id")
+    suspend fun reponerStock(id: Long, cantidad: Int)
 
     @Query("SELECT * FROM productos WHERE estado = 'APROBADA' ORDER BY vigenciaHasta ASC")
     fun observarAprobados(): Flow<List<ProductoEntity>>
@@ -119,6 +137,19 @@ interface CompraDao {
     @Transaction
     @Query("SELECT * FROM compras WHERE id = :id")
     fun observarPorId(id: Long): Flow<CompraConItems?>
+
+    @Query("SELECT * FROM compras WHERE codigoVoucher = :codigo LIMIT 1")
+    suspend fun obtenerPorCodigo(codigo: String): CompraEntity?
+
+    @Query("SELECT * FROM compra_items WHERE compraId = :compraId")
+    suspend fun obtenerItems(compraId: Long): List<CompraItemEntity>
+
+    @Query("UPDATE compras SET estado = :estado WHERE codigoVoucher = :codigo")
+    suspend fun actualizarEstado(codigo: String, estado: String)
+
+    /** Sus ítems se borran solos por la clave foránea con CASCADE. */
+    @Query("DELETE FROM compras WHERE codigoVoucher = :codigo")
+    suspend fun eliminarPorCodigo(codigo: String)
 
     @Query(
         """SELECT COALESCE(SUM(cantidad), 0) AS unidades,

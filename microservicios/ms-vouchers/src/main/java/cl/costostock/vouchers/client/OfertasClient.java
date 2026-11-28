@@ -1,0 +1,77 @@
+package cl.costostock.vouchers.client;
+
+import cl.costostock.vouchers.exception.ReglaNegocioException;
+import cl.costostock.vouchers.exception.ServicioNoDisponibleException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+
+/**
+ * Comunicación entre microservicios: ms-vouchers llama por HTTP a ms-ofertas
+ * para leer el precio real de cada oferta y para descontar o reponer su stock.
+ */
+@Component
+public class OfertasClient {
+
+    private final RestClient restClient;
+    private final ObjectMapper objectMapper;
+
+    public OfertasClient(RestClient.Builder builder, ObjectMapper objectMapper,
+                         @Value("${ofertas.url}") String ofertasUrl) {
+        this.restClient = builder.baseUrl(ofertasUrl).build();
+        this.objectMapper = objectMapper;
+    }
+
+    /** GET /api/ofertas/{id} */
+    public OfertaRemota obtener(Long ofertaId) {
+        return llamar(() -> restClient.get()
+                .uri("/api/ofertas/{id}", ofertaId)
+                .retrieve()
+                .body(OfertaRemota.class));
+    }
+
+    /** PATCH /api/ofertas/{id}/stock/descontar */
+    public void descontarStock(Long ofertaId, int cantidad) {
+        llamar(() -> restClient.patch()
+                .uri("/api/ofertas/{id}/stock/descontar", ofertaId)
+                .body(Map.of("cantidad", cantidad))
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    /** PATCH /api/ofertas/{id}/stock/reponer */
+    public void reponerStock(Long ofertaId, int cantidad) {
+        llamar(() -> restClient.patch()
+                .uri("/api/ofertas/{id}/stock/reponer", ofertaId)
+                .body(Map.of("cantidad", cantidad))
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    /** Traduce los errores HTTP de ms-ofertas a excepciones de este microservicio. */
+    private <T> T llamar(java.util.function.Supplier<T> peticion) {
+        try {
+            return peticion.get();
+        } catch (HttpClientErrorException e) {
+            // 404 o 409 de ms-ofertas: se reenvía su mensaje (por ejemplo "Solo quedan 2 unidades")
+            throw new ReglaNegocioException(mensajeDe(e));
+        } catch (ResourceAccessException e) {
+            throw new ServicioNoDisponibleException("El servicio de ofertas no está disponible");
+        }
+    }
+
+    private String mensajeDe(HttpClientErrorException e) {
+        try {
+            JsonNode cuerpo = objectMapper.readTree(e.getResponseBodyAsString());
+            if (cuerpo.hasNonNull("error")) return cuerpo.get("error").asText();
+        } catch (Exception ignorado) {
+            // la respuesta no era JSON: se usa el mensaje genérico
+        }
+        return "La oferta no está disponible";
+    }
+}

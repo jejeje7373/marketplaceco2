@@ -1,5 +1,6 @@
 package cl.costostock.app.viewmodel
 
+import cl.costostock.app.data.repository.EdicionOferta
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.costostock.app.data.local.entity.MetricasVentas
@@ -37,7 +38,9 @@ data class PanelProveedorUiState(
     val usuario: Usuario? = null,
     val productos: List<Producto> = emptyList(),
     val metricas: MetricasVentas = MetricasVentas(0, 0, 0.0),
-    val preguntasSinResponder: Int = 0
+    val preguntasSinResponder: Int = 0,
+    val procesando: Boolean = false,
+    val mensaje: String? = null
 ) {
     val activos: Int get() = productos.count { it.estado == EstadoPublicacion.APROBADA && it.estaVigente() }
     val pendientes: Int get() = productos.count { it.estado == EstadoPublicacion.PENDIENTE }
@@ -46,10 +49,14 @@ data class PanelProveedorUiState(
 /** Métricas de ventas e impacto ambiental del proveedor. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PanelProveedorViewModel(
-    productoRepository: ProductoRepository,
+    private val productoRepository: ProductoRepository,
     compraRepository: CompraRepository,
     authRepository: AuthRepository
 ) : ViewModel() {
+
+    private data class Operacion(val procesando: Boolean = false, val mensaje: String? = null)
+    private val operacion = MutableStateFlow(Operacion())
+
     val uiState: StateFlow<PanelProveedorUiState> = authRepository.usuarioActual
         .flatMapLatest { usuario ->
             if (usuario == null) flowOf(PanelProveedorUiState(cargando = false))
@@ -61,7 +68,46 @@ class PanelProveedorViewModel(
                 PanelProveedorUiState(false, usuario, productos, metricas, sinResponder)
             }
         }
+        .combine(operacion) { estado, op -> estado.copy(procesando = op.procesando, mensaje = op.mensaje) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PanelProveedorUiState())
+
+    init {
+        // trae del microservicio las ofertas actualizadas (stock, estado) al abrir el panel
+        viewModelScope.launch { productoRepository.sincronizar() }
+    }
+
+    /** PUT /api/ofertas/{id}: valida los campos con las mismas reglas del formulario de publicar. */
+    fun editar(producto: Producto, descripcion: String, precioOferta: String, stock: String) {
+        val error = listOf(
+            Validators.descripcion(descripcion),
+            Validators.precioOferta(precioOferta, producto.precioOriginal.toString()),
+            Validators.stock(stock)
+        ).firstOrNull { !it.esValido }?.error
+        if (error != null) {
+            operacion.value = Operacion(mensaje = error)
+            return
+        }
+        ejecutar("\"${producto.nombre}\" actualizada en el servidor") {
+            productoRepository.editar(producto, EdicionOferta(descripcion, precioOferta.toInt(), stock.toInt()))
+        }
+    }
+
+    /** DELETE /api/ofertas/{id} */
+    fun eliminar(producto: Producto) = ejecutar("\"${producto.nombre}\" eliminada") {
+        productoRepository.eliminar(producto.id)
+    }
+
+    private fun ejecutar(exito: String, accion: suspend () -> Result<Unit>) {
+        operacion.value = Operacion(procesando = true)
+        viewModelScope.launch {
+            val resultado = accion()
+            operacion.value = Operacion(mensaje = resultado.fold({ exito }, { it.message }))
+        }
+    }
+
+    fun mensajeMostrado() {
+        operacion.value = operacion.value.copy(mensaje = null)
+    }
 }
 
 // ------------------------- Publicar producto -------------------------
@@ -223,7 +269,7 @@ class PublicarProductoViewModel(
             val usuario = authRepository.usuarioActual.first() ?: return@launch
             // si no se usó el GPS, se usa el centro de la comuna como referencia
             val coordenada = v.ubicacionGps ?: Catalogos.comunas.getValue(v.comuna.valor)
-            productoRepository.publicar(
+            val resultado = productoRepository.publicar(
                 usuario,
                 NuevaPublicacion(
                     nombre = v.nombre.valor,
@@ -240,7 +286,9 @@ class PublicarProductoViewModel(
                     imagen = v.imagen!!
                 )
             )
-            _uiState.update { it.copy(publicando = false, publicado = true) }
+            resultado
+                .onSuccess { _uiState.update { it.copy(publicando = false, publicado = true) } }
+                .onFailure { e -> _uiState.update { it.copy(publicando = false, mensaje = e.message) } }
         }
     }
 }
@@ -278,14 +326,20 @@ class AdminViewModel(private val productoRepository: ProductoRepository) : ViewM
         mensaje.value = "Pregunta rechazada: no se mostrará en la publicación"
     }
 
+    init {
+        // las publicaciones pendientes vienen del microservicio ms-ofertas
+        viewModelScope.launch { productoRepository.sincronizar() }
+    }
+
+    /** PATCH /api/ofertas/{id}/estado */
     fun aprobarPublicacion(p: Producto) = viewModelScope.launch {
-        productoRepository.cambiarEstado(p.id, EstadoPublicacion.APROBADA)
-        mensaje.value = "\"${p.nombre}\" ya está visible para los compradores"
+        mensaje.value = productoRepository.cambiarEstado(p.id, EstadoPublicacion.APROBADA)
+            .fold({ "\"${p.nombre}\" ya está visible para los compradores" }, { it.message })
     }
 
     fun rechazarPublicacion(p: Producto) = viewModelScope.launch {
-        productoRepository.cambiarEstado(p.id, EstadoPublicacion.RECHAZADA)
-        mensaje.value = "Publicación rechazada"
+        mensaje.value = productoRepository.cambiarEstado(p.id, EstadoPublicacion.RECHAZADA)
+            .fold({ "Publicación rechazada" }, { it.message })
     }
 
     fun aprobarProveedor(u: Usuario) = viewModelScope.launch {

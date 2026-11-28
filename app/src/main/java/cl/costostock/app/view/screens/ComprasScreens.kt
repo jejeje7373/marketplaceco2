@@ -48,6 +48,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import cl.costostock.app.view.theme.BadgeRed
+import cl.costostock.app.model.EstadoVoucher
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,11 +111,30 @@ fun VoucherScreen(
 ) {
     val estado by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    var confirmarAnulacion by remember { mutableStateOf(false) }
     LaunchedEffect(estado.mensaje) {
         estado.mensaje?.let {
             snackbar.showSnackbar(it)
             viewModel.mensajeMostrado()
         }
+    }
+    // Después de anular (DELETE en ms-vouchers) se vuelve a la lista de vouchers
+    LaunchedEffect(estado.anulado) {
+        if (estado.anulado) onVerCompras()
+    }
+    if (confirmarAnulacion) {
+        AlertDialog(
+            onDismissRequest = { confirmarAnulacion = false },
+            title = { Text("Anular compra") },
+            text = { Text("El voucher se eliminará y las unidades volverán a estar disponibles para otros compradores.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarAnulacion = false
+                    viewModel.anular()
+                }) { Text("Anular", color = BadgeRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirmarAnulacion = false }) { Text("Volver") } }
+        )
     }
     Scaffold(
         topBar = { CostoTopBar("Voucher de retiro", onVolver = onVolver) },
@@ -132,6 +159,24 @@ fun VoucherScreen(
                 Text("¡Compra confirmada!", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(formatoFecha.format(Date(compra.fecha)), color = TextSecondary)
                 CodigoVoucher(compra.codigoVoucher)
+                EstadoVoucherChip(compra.estado)
+                if (estado.puedeModificarse) {
+                    // Acciones sobre el microservicio ms-vouchers
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = viewModel::marcarRetirado,
+                            enabled = !estado.procesando,
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Ya lo retiré") }
+                        OutlinedButton(
+                            onClick = { confirmarAnulacion = true },
+                            enabled = !estado.procesando,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Anular compra", color = BadgeRed) }
+                    }
+                }
+                if (estado.procesando) LinearProgressIndicator(color = PrimaryOrange, modifier = Modifier.fillMaxWidth())
                 DesgloseCo2(compra)
                 DetalleRetiro(compra)
                 CalificarTiendas(estado, viewModel::calificar)
@@ -317,6 +362,7 @@ fun MisComprasScreen(
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(compra.codigoVoucher, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = PrimaryOrange)
+                                EstadoVoucherChip(compra.estado)
                                 Text(formatoFecha.format(Date(compra.fecha)), fontSize = 12.sp, color = TextSecondary)
                                 Text("${compra.items.sumOf { it.cantidad }} productos · ${compra.total.formatoPrecio()}", fontSize = 13.sp)
                                 Text("-${compra.co2TotalKg.formatoKg()} CO₂", color = EcoGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -328,4 +374,19 @@ fun MisComprasScreen(
             }
         }
     }
+}
+
+/** Muestra si el voucher sigue pendiente de retiro o ya fue retirado (dato de ms-vouchers). */
+@Composable
+private fun EstadoVoucherChip(estado: EstadoVoucher) {
+    val color = if (estado == EstadoVoucher.RETIRADO) TextSecondary else SuccessGreen
+    Text(
+        estado.etiqueta,
+        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
 }

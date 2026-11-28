@@ -159,7 +159,8 @@ object DatosDePrueba {
                         fecha = fecha,
                         total = p.precioOferta * cantidad,
                         co2TotalKg = co2,
-                        ultimos4Tarjeta = "4242"
+                        ultimos4Tarjeta = "4242",
+                        estado = "RETIRADO" // compras históricas ya retiradas
                     )
                 )
                 db.compraDao().insertarItems(

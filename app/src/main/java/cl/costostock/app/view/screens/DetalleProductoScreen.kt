@@ -79,6 +79,9 @@ import cl.costostock.app.model.Producto
 import cl.costostock.app.model.formatoEstrellas
 import cl.costostock.app.model.formatoKg
 import cl.costostock.app.nativo.abrirComoLlegar
+import kotlin.math.roundToInt
+import androidx.compose.material.icons.filled.WbSunny
+import cl.costostock.app.viewmodel.EstadoClima
 import cl.costostock.app.view.components.AvatarTienda
 import cl.costostock.app.view.components.BotonPrincipal
 import cl.costostock.app.view.components.ColorEstrella
@@ -158,6 +161,7 @@ fun DetalleProductoScreen(
                     if (estado.esComprador) SeccionCompra(estado, viewModel)
                     TarjetaCo2(producto, estado.form.cantidad)
                     TarjetaRetiro(producto)
+                    TarjetaClima(estado.clima, onReintentar = { viewModel.cargarClima(producto) })
                     Text("Descripción", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(producto.descripcion, color = TextSecondary)
                     HorizontalDivider()
@@ -326,6 +330,45 @@ private fun TarjetaRetiro(producto: Producto) {
             }) {
                 Icon(Icons.Filled.Directions, null, tint = PrimaryOrange)
                 Text(" Cómo llegar", color = PrimaryOrange)
+            }
+        }
+    }
+}
+
+/** Clima actual en el punto de retiro, obtenido de la API externa Open-Meteo. */
+@Composable
+private fun TarjetaClima(clima: EstadoClima, onReintentar: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.WbSunny, null, tint = Color(0xFF1565C0))
+                Text(" Clima en el punto de retiro", fontWeight = FontWeight.Bold)
+            }
+            when (clima) {
+                EstadoClima.Cargando -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    Text("  Consultando Open-Meteo...", color = TextSecondary, fontSize = 13.sp)
+                }
+                is EstadoClima.Listo -> {
+                    val c = clima.clima
+                    Text(
+                        "${c.emoji} ${c.descripcion} · ${c.temperatura.roundToInt()}°C",
+                        fontSize = 18.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Humedad ${c.humedad}% · Viento ${c.viento.roundToInt()} km/h",
+                        color = TextSecondary, fontSize = 12.sp
+                    )
+                    Text(clima.recomendacion, fontSize = 13.sp)
+                    Text("Fuente: Open-Meteo (API externa)", color = TextSecondary, fontSize = 10.sp)
+                }
+                is EstadoClima.Error -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(clima.mensaje, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onReintentar) { Text("Reintentar", color = PrimaryOrange) }
+                }
             }
         }
     }

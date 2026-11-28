@@ -12,6 +12,7 @@ import cl.costostock.app.model.Coordenada
 import cl.costostock.app.model.PreguntaPorModerar
 import cl.costostock.app.model.Tienda
 import cl.costostock.app.model.EstadoPublicacion
+import cl.costostock.app.model.EstadoVoucher
 import cl.costostock.app.model.ItemCarrito
 import cl.costostock.app.model.ItemCompra
 import cl.costostock.app.model.Pregunta
@@ -88,6 +89,7 @@ fun CompraConItems.aModelo() = Compra(
     total = compra.total,
     co2TotalKg = compra.co2TotalKg,
     ultimos4Tarjeta = compra.ultimos4Tarjeta,
+    estado = runCatching { EstadoVoucher.valueOf(compra.estado) }.getOrDefault(EstadoVoucher.EMITIDO),
     items = items.map {
         ItemCompra(
             productoId = it.productoId,

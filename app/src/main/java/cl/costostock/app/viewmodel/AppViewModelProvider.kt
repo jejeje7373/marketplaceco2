@@ -23,7 +23,8 @@ object AppViewModelProvider {
                 container().productoRepository,
                 container().compraRepository,
                 container().authRepository,
-                container().tiendaRepository
+                container().tiendaRepository,
+                container().climaRepository
             )
         }
         initializer {

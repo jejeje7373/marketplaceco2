@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import cl.costostock.app.data.local.AppDatabase
 import cl.costostock.app.data.local.DatosDePrueba
+import cl.costostock.app.data.local.TransaccionRoom
+import cl.costostock.app.data.remote.RetrofitClient
+import cl.costostock.app.data.repository.ClimaRepository
 import cl.costostock.app.data.repository.AuthRepository
 import cl.costostock.app.data.repository.CompraRepository
 import cl.costostock.app.data.repository.ProductoRepository
@@ -47,10 +50,15 @@ class AppContainer(context: Context) {
     private val session = SessionManager(context)
 
     val authRepository = AuthRepository(database.usuarioDao(), session)
+    // Repositorios que combinan Room (local) con Retrofit (microservicios y API externa)
     val productoRepository = ProductoRepository(
-        database.productoDao(), database.preguntaDao(), database.usuarioDao()
+        database.productoDao(), database.preguntaDao(), database.usuarioDao(), RetrofitClient.ofertas
     )
-    val compraRepository = CompraRepository(database)
+    val compraRepository = CompraRepository(
+        database.carritoDao(), database.compraDao(), database.productoDao(),
+        RetrofitClient.vouchers, TransaccionRoom(database)
+    )
+    val climaRepository = ClimaRepository(RetrofitClient.clima)
     val tiendaRepository = TiendaRepository(database.tiendaDao())
     val ubicacionHelper = UbicacionHelper(context)
     val notificacionHelper = NotificacionHelper(context)
