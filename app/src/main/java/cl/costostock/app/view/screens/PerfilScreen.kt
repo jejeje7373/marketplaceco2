@@ -108,8 +108,10 @@ fun PerfilScreen(usuario: Usuario?, onCerrarSesion: () -> Unit) {
                 Row(Modifier.padding(14.dp)) {
                     Icon(Icons.Filled.PrivacyTip, null, tint = Color(0xFF3557B7))
                     Text(
-                        "  Tus datos se guardan solo en este dispositivo. Tu contraseña se almacena cifrada " +
-                            "y tu ubicación nunca se registra (Ley 19.628 y Ley 21.719).",
+                        "  Tu cuenta queda solo en este dispositivo y tu contraseña se guarda como hash, nunca en texto plano. " +
+                            "Tus compras se guardan en el servidor de CostoStock solo con tu número de usuario; " +
+                            "las ofertas, con el nombre de la tienda y su punto de retiro. CostoStock no guarda ni envía " +
+                            "a sus servidores la ubicación que usas para buscar ofertas (Ley 19.628 y Ley 21.719).",
                         fontSize = 12.sp
                     )
                 }

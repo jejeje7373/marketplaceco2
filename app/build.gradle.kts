@@ -141,15 +141,19 @@ dependencies {
 
 /**
  * Reporte de cobertura de las pruebas unitarias sobre la lógica de la app:
- * ViewModel, Repository, capa remota (Retrofit) y dominio.
- * No incluye pantallas Compose, interfaces Retrofit ni DTOs (no tienen lógica).
+ * ViewModel, Repository, errores y conversiones remotas, dominio, sesión, mappers y modelos.
+ *
+ * Queda fuera lo que no tiene reglas de negocio o necesita un dispositivo Android:
+ * pantallas Compose y navegación, interfaces Retrofit y DTOs, configuración
+ * (RetrofitClient, AppViewModelProvider, CostoStockApp), Room (AppDatabase, DAOs, entidades,
+ * TransaccionRoom y DatosDePrueba) y recursos nativos (GPS, cámara, notificaciones).
  *
  * Ejecutar:  ./gradlew reporteCobertura
  * Resultado: app/build/reports/jacoco/reporteCobertura/html/index.html
  */
 tasks.register<JacocoReport>("reporteCobertura") {
     group = "verification"
-    description = "Cobertura de pruebas de ViewModel, Repository, remoto y dominio"
+    description = "Cobertura de pruebas de la lógica de la app"
     dependsOn("testDebugUnitTest")
     classDirectories.setFrom(
         fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) {
@@ -157,7 +161,10 @@ tasks.register<JacocoReport>("reporteCobertura") {
                 "cl/costostock/app/viewmodel/**",
                 "cl/costostock/app/data/repository/**",
                 "cl/costostock/app/data/remote/**",
-                "cl/costostock/app/domain/**"
+                "cl/costostock/app/domain/**",
+                "cl/costostock/app/data/session/**",
+                "cl/costostock/app/data/local/MappersKt*",
+                "cl/costostock/app/model/**"
             )
             exclude("**/AppViewModelProvider*", "**/RetrofitClient*", "**/remote/api/**", "**/remote/dto/**")
         }

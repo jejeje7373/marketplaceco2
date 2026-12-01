@@ -1,0 +1,9 @@
+# gradlew debe usar saltos de linea LF para funcionar en Mac y Linux
+gradlew text eol=lf
+*.bat text eol=crlf
+
+# Archivos binarios: Git no debe modificarlos
+*.jar binary
+*.jks binary
+*.apk binary
+*.png binary

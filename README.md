@@ -130,6 +130,8 @@ En otra terminal:
 ```
 
 En Windows (cmd) se usa `gradlew.bat` en vez de `./gradlew`. La primera vez se cargan las 21 ofertas ficticias.
+Después, **cada vez que arranca** `ms-ofertas` renueva las ofertas ficticias vencidas (no cambia su precio ni su stock,
+no recrea las eliminadas y no toca las de los proveedores). Se desactiva con `costostock.demo.renovar-vencidas=false`.
 Comprobar en el navegador: `http://localhost:8081/api/ofertas`.
 
 ### Paso 2: ejecutar la app
@@ -152,13 +154,13 @@ La app se conecta a `http://10.0.2.2:8081` y `:8082` (10.0.2.2 es el computador 
 Tarjeta de prueba: `4242 4242 4242 4242`, vencimiento futuro (ej. `12/30`) y CVV de 3 dígitos.
 
 ### Pruebas unitarias
-App (JUnit + MockK + kotlinx-coroutines-test), 120 pruebas:
+App (JUnit + MockK + kotlinx-coroutines-test), 131 pruebas:
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-Reporte de cobertura de la lógica (ViewModel, Repository, capa remota y dominio): **98,5 % de líneas**.
+Cobertura de la lógica medida: **98,3 % de líneas** (1.712 de 1.741) y 76,6 % de ramas (590 de 770).
 
 ```bash
 ./gradlew reporteCobertura
@@ -166,7 +168,12 @@ Reporte de cobertura de la lógica (ViewModel, Repository, capa remota y dominio
 
 El reporte queda en `app/build/reports/jacoco/reporteCobertura/html/index.html`.
 
-Microservicios (JUnit 5 + Mockito), 17 pruebas. Se ejecutan desde la carpeta `microservicios/`:
+- **Incluye:** ViewModel, Repository, errores y conversiones remotas, dominio, sesión, mappers y modelos.
+- **No incluye:** pantallas y navegación, interfaces Retrofit y DTO, configuración (`RetrofitClient`,
+  `AppViewModelProvider`, `CostoStockApp`), Room (base de datos, DAO, entidades, `TransaccionRoom` y `DatosDePrueba`)
+  ni recursos nativos. El porcentaje corresponde a la lógica medida, no a toda la app.
+
+Microservicios (JUnit 5 + Mockito), 20 pruebas. Se ejecutan desde la carpeta `microservicios/`:
 
 ```bash
 ./gradlew test
@@ -207,9 +214,13 @@ Signer #1 certificate SHA-256 digest: 62bb1e545266d9642d937454ea5b76000bcbdc3be4
 |---|---|---|
 | ![](docs/capturas/01_home_sincronizado.png) | ![](docs/capturas/02_clima_api_externa.png) | ![](docs/capturas/03_voucher_microservicio.png) |
 
-| Editar oferta (PUT) | Sin conexión con el servidor |
+| Publicar oferta (POST) | Editar oferta (PUT) | Aprobar oferta (PATCH) |
+|---|---|---|
+| ![](docs/capturas/06_publicar_oferta_post.png) | ![](docs/capturas/04_editar_oferta_put.png) | ![](docs/capturas/07_admin_aprueba_patch.png) |
+
+| Voucher retirado (PATCH) | Sin conexión con el servidor |
 |---|---|
-| ![](docs/capturas/04_editar_oferta_put.png) | ![](docs/capturas/05_sin_conexion.png) |
+| ![](docs/capturas/08_voucher_retirado_patch.png) | ![](docs/capturas/05_sin_conexion.png) |
 
 ---
 

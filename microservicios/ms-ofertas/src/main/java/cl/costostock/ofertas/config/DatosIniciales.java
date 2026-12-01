@@ -3,14 +3,20 @@ package cl.costostock.ofertas.config;
 import cl.costostock.ofertas.model.EstadoOferta;
 import cl.costostock.ofertas.model.Oferta;
 import cl.costostock.ofertas.repository.OfertaRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 /**
  * Carga las ofertas ficticias la primera vez que arranca el microservicio (tabla vacía).
  * Son las mismas que trae la app, con los mismos ids de proveedor, para que ambos calcen.
+ *
+ * En los arranques siguientes renueva la vigencia de las ofertas ficticias que ya vencieron,
+ * para que siempre haya catálogo en una demostración. No cambia su precio ni su stock, no recrea
+ * las que se eliminaron y no toca las ofertas publicadas por proveedores.
  */
 @Component
 public class DatosIniciales implements CommandLineRunner {
@@ -27,15 +33,42 @@ public class DatosIniciales implements CommandLineRunner {
     }
 
     private final OfertaRepository repository;
+    private final boolean renovarVencidas;
 
-    public DatosIniciales(OfertaRepository repository) {
+    public DatosIniciales(OfertaRepository repository,
+                          @Value("${costostock.demo.renovar-vencidas:true}") boolean renovarVencidas) {
         this.repository = repository;
+        this.renovarVencidas = renovarVencidas;
     }
 
     @Override
     public void run(String... args) {
-        if (repository.count() > 0) return;
+        List<Oferta> ficticias = ofertasFicticias();
+        if (repository.count() == 0) {
+            repository.saveAll(ficticias);
+        } else if (renovarVencidas) {
+            renovarVencidas(ficticias);
+        }
+    }
 
+    /** Busca cada oferta guardada entre las ficticias (proveedor + nombre) y, si venció, la renueva. */
+    private void renovarVencidas(List<Oferta> ficticias) {
+        long ahora = System.currentTimeMillis();
+        Map<String, Long> nuevaVigencia = new HashMap<>();
+        ficticias.forEach(o -> nuevaVigencia.put(clave(o), o.getVigenciaHasta()));
+
+        List<Oferta> renovadas = repository.findAll().stream()
+                .filter(o -> o.getVigenciaHasta() <= ahora && nuevaVigencia.containsKey(clave(o)))
+                .toList();
+        renovadas.forEach(o -> o.setVigenciaHasta(nuevaVigencia.get(clave(o))));
+        repository.saveAll(renovadas);
+    }
+
+    private String clave(Oferta o) {
+        return o.getProveedorId() + "|" + o.getNombre();
+    }
+
+    private List<Oferta> ofertasFicticias() {
         Tienda almacen = new Tienda(8, "Almacén Central", "Av. Libertad 1150", "Viña del Mar", -33.0128, -71.5502);
         Tienda tech = new Tienda(9, "TechZone", "Av. Pedro Montt 2010", "Valparaíso", -33.0490, -71.6115);
         Tienda bodega = new Tienda(10, "Bodega Puerto", "Blanco 1131", "Valparaíso", -33.0395, -71.6280);
@@ -44,7 +77,7 @@ public class DatosIniciales implements CommandLineRunner {
         Tienda mascotas = new Tienda(13, "Mascotas Feliz", "Av. Valparaíso 650", "Villa Alemana", -33.0430, -71.3720);
         Tienda frutos = new Tienda(14, "Frutos del Valle", "O'Higgins 220", "Quillota", -32.8805, -71.2475);
 
-        repository.saveAll(List.of(
+        return List.of(
                 oferta(almacen, "Yogurt natural pack 6", "Pack de 6 yogures naturales, vencen en 3 días. Mantener refrigerado.", "Alimentos", 4990, 2490, 18, 0.75),
                 oferta(almacen, "Arroz grado 1 5kg", "Saco de arroz de 5 kg con envase levemente dañado, producto en perfecto estado.", "Despensa", 6990, 4590, 25, 30),
                 oferta(almacen, "Set de limpieza hogar", "Kit con detergente, cloro y limpiavidrios. Fin de temporada de la marca.", "Limpieza", 12990, 8990, 12, 52),
@@ -66,7 +99,7 @@ public class DatosIniciales implements CommandLineRunner {
                 oferta(mascotas, "Arena sanitaria 10kg", "Arena aglomerante con envase reforzado tras daño en bodega.", "Mascotas", 12990, 7990, 14, 100),
                 oferta(frutos, "Caja de paltas 2kg", "Paltas Hass maduras, listas para consumir hoy o mañana.", "Alimentos", 8990, 4490, 12, 10),
                 oferta(frutos, "Mermelada casera pack 3", "Mermeladas de frutilla, damasco y mora. Excedente de producción.", "Despensa", 9990, 6490, 9, 110)
-        ));
+        );
     }
 
     private Oferta oferta(Tienda t, String nombre, String descripcion, String categoria,
