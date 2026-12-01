@@ -181,7 +181,7 @@ fun HomeScreen(
                         ubicando = estado.ubicando,
                         onCategoriaChange = viewModel::onCategoriaChange,
                         onOrdenarCercania = {
-                            if (estado.ubicacion == null) solicitarUbicacion() else viewModel.alternarCercania()
+                            if (estado.ubicacionEnRegion) viewModel.alternarCercania() else solicitarUbicacion()
                         },
                         onLimpiarFiltros = viewModel::limpiarFiltros
                     )
@@ -189,6 +189,14 @@ fun HomeScreen(
                 if (estado.sinConexion) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "sin_conexion") {
                         AvisoSinConexion(onReintentar = viewModel::sincronizar)
+                    }
+                }
+                if (!estado.cargando && !estado.ubicacionEnRegion) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "sin_ubicacion") {
+                        AvisoSinUbicacion(
+                            fueraDeLaRegion = estado.ubicacion != null,
+                            onActivar = { solicitarUbicacion() }
+                        )
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -208,22 +216,20 @@ fun HomeScreen(
                         }
                     }
                     estado.productos.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                        if (estado.ubicacion == null) {
-                            EstadoVacio(
-                                icono = Icons.Filled.LocationOn,
-                                titulo = "Activa tu ubicación",
-                                mensaje = "Para ver las ofertas disponibles cerca de ti, necesitamos saber tu ubicación.",
-                                textoAccion = "Activar ubicación",
-                                onAccion = { solicitarUbicacion() },
-                                modifier = Modifier.height(320.dp)
-                            )
-                        } else {
+                        if (estado.ubicacionEnRegion) {
                             EstadoVacio(
                                 icono = Icons.Filled.SearchOff,
                                 titulo = "Sin ofertas cercanas",
                                 mensaje = "No encontramos ofertas a menos de ${estado.filtros.radioKm.toInt()} km de tu ubicación actual. Prueba ampliando el radio en el mapa.",
                                 textoAccion = "Ampliar radio a 50 km",
                                 onAccion = { viewModel.onRadioKmChange(50.0) },
+                                modifier = Modifier.height(320.dp)
+                            )
+                        } else {
+                            EstadoVacio(
+                                icono = Icons.Filled.SearchOff,
+                                titulo = "Sin ofertas",
+                                mensaje = "No hay ofertas vigentes con esos filtros. Desliza hacia abajo para actualizar.",
                                 modifier = Modifier.height(320.dp)
                             )
                         }
@@ -262,6 +268,32 @@ private fun AvisoSinConexion(onReintentar: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onReintentar) { Text("Reintentar", color = PrimaryOrange) }
+        }
+    }
+}
+
+/** Aviso que no bloquea: sin una ubicación en la región se muestran todas las ofertas. */
+@Composable
+private fun AvisoSinUbicacion(fueraDeLaRegion: Boolean, onActivar: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = PrimaryOrange)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (fueraDeLaRegion) "Estás fuera de la V Región. Mostrando todas las ofertas."
+                else "Sin tu ubicación. Mostrando todas las ofertas de la V Región.",
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onActivar) {
+                Text(if (fueraDeLaRegion) "Actualizar" else "Activar", color = PrimaryOrange)
+            }
         }
     }
 }

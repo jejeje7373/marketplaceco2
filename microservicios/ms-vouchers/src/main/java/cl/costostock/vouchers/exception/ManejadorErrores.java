@@ -2,6 +2,7 @@ package cl.costostock.vouchers.exception;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -21,6 +22,12 @@ public class ManejadorErrores {
     @ExceptionHandler(ReglaNegocioException.class)
     public ResponseEntity<Map<String, Object>> reglaNegocio(ReglaNegocioException e) {
         return respuesta(HttpStatus.CONFLICT, e.getMessage(), null);
+    }
+
+    /** Otra solicitud está modificando el mismo voucher y no lo liberó a tiempo. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<Map<String, Object>> enUso(ConcurrencyFailureException e) {
+        return respuesta(HttpStatus.CONFLICT, "El voucher se está modificando. Intenta de nuevo.", null);
     }
 
     @ExceptionHandler(ServicioNoDisponibleException.class)

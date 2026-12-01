@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,17 +17,21 @@ import cl.costostock.vouchers.dto.CrearVoucherRequest;
 import cl.costostock.vouchers.dto.VoucherResponse;
 import cl.costostock.vouchers.exception.RecursoNoEncontradoException;
 import cl.costostock.vouchers.exception.ReglaNegocioException;
+import cl.costostock.vouchers.exception.ServicioNoDisponibleException;
 import cl.costostock.vouchers.model.EstadoVoucher;
 import cl.costostock.vouchers.model.Voucher;
 import cl.costostock.vouchers.model.VoucherItem;
 import cl.costostock.vouchers.repository.VoucherRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /**
  * Prueba la emisión y el ciclo de vida de los vouchers.
@@ -63,7 +68,7 @@ class VoucherServiceTest {
         when(ofertasClient.obtener(1L)).thenReturn(pan);
         when(ofertasClient.obtener(2L)).thenReturn(arroz);
         when(repository.existsByCodigo(anyString())).thenReturn(false);
-        when(repository.save(any(Voucher.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.saveAndFlush(any(Voucher.class))).thenAnswer(inv -> inv.getArgument(0));
 
         VoucherResponse r = service.crear(new CrearVoucherRequest(1L, List.of(
                 new CrearVoucherRequest.Item(1L, 2),
@@ -81,7 +86,7 @@ class VoucherServiceTest {
     void crear_suma_cantidades_de_la_misma_oferta() {
         when(ofertasClient.obtener(1L)).thenReturn(pan);
         when(repository.existsByCodigo(anyString())).thenReturn(false);
-        when(repository.save(any(Voucher.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.saveAndFlush(any(Voucher.class))).thenAnswer(inv -> inv.getArgument(0));
 
         VoucherResponse r = service.crear(new CrearVoucherRequest(1L, List.of(
                 new CrearVoucherRequest.Item(1L, 1),
@@ -107,13 +112,49 @@ class VoucherServiceTest {
                         new CrearVoucherRequest.Item(2L, 1)))));
 
         assertEquals("Solo quedan 0 unidades de Arroz 5kg", error.getMessage());
-        verify(ofertasClient).reponerStock(1L, 2); // compensación del primer descuento
-        verify(repository, never()).save(any());
+        verify(ofertasClient).reponerStock(Map.of(1L, 2)); // compensación del primer descuento
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void crear_devuelve_el_stock_si_no_se_puede_guardar_el_voucher() {
+        when(ofertasClient.obtener(1L)).thenReturn(pan);
+        when(repository.existsByCodigo(anyString())).thenReturn(false);
+        when(repository.saveAndFlush(any(Voucher.class))).thenThrow(new DataIntegrityViolationException("texto largo"));
+
+        assertThrows(DataIntegrityViolationException.class, () -> service.crear(
+                new CrearVoucherRequest(1L, List.of(new CrearVoucherRequest.Item(1L, 2)))));
+
+        verify(ofertasClient).reponerStock(Map.of(1L, 2));
+    }
+
+    @Test
+    void si_la_compensacion_tambien_falla_se_informa_el_error_original() {
+        when(ofertasClient.obtener(1L)).thenReturn(pan);
+        when(repository.existsByCodigo(anyString())).thenReturn(false);
+        when(repository.saveAndFlush(any(Voucher.class))).thenThrow(new DataIntegrityViolationException("original"));
+        doThrow(new ServicioNoDisponibleException("caído")).when(ofertasClient).reponerStock(Map.of(1L, 2));
+
+        assertThrows(DataIntegrityViolationException.class, () -> service.crear(
+                new CrearVoucherRequest(1L, List.of(new CrearVoucherRequest.Item(1L, 2)))));
+    }
+
+    @Test
+    void crear_rechaza_un_total_demasiado_alto_y_devuelve_el_stock() {
+        when(ofertasClient.obtener(1L)).thenReturn(
+                new OfertaRemota(1L, 8L, "Caro", 10_000_000, 9_999, "Av. Libertad 1150", "Viña del Mar", 2.5));
+        when(repository.existsByCodigo(anyString())).thenReturn(false);
+
+        assertThrows(ReglaNegocioException.class, () -> service.crear(
+                new CrearVoucherRequest(1L, List.of(new CrearVoucherRequest.Item(1L, 9_999)))));
+
+        verify(ofertasClient).reponerStock(Map.of(1L, 9_999));
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
     void marcar_retirado_cambia_el_estado() {
-        when(repository.findByCodigo("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.EMITIDO)));
+        when(repository.buscarParaModificar("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.EMITIDO)));
         when(repository.save(any(Voucher.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertEquals(EstadoVoucher.RETIRADO, service.cambiarEstado("CS-ABCD-0001", EstadoVoucher.RETIRADO).estado());
@@ -121,7 +162,7 @@ class VoucherServiceTest {
 
     @Test
     void no_se_puede_retirar_dos_veces() {
-        when(repository.findByCodigo("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.RETIRADO)));
+        when(repository.buscarParaModificar("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.RETIRADO)));
 
         assertThrows(ReglaNegocioException.class,
                 () -> service.cambiarEstado("CS-ABCD-0001", EstadoVoucher.RETIRADO));
@@ -130,20 +171,23 @@ class VoucherServiceTest {
     @Test
     void anular_repone_stock_y_borra() {
         Voucher v = voucher(EstadoVoucher.EMITIDO);
-        when(repository.findByCodigo("CS-ABCD-0001")).thenReturn(Optional.of(v));
+        when(repository.buscarParaModificar("CS-ABCD-0001")).thenReturn(Optional.of(v));
 
         service.anular("CS-ABCD-0001");
 
-        verify(ofertasClient).reponerStock(1L, 2);
-        verify(repository).delete(v);
+        // primero se borra (flush) y después se repone: si ms-ofertas falla, el borrado se deshace
+        InOrder orden = inOrder(repository, ofertasClient);
+        orden.verify(repository).delete(v);
+        orden.verify(repository).flush();
+        orden.verify(ofertasClient).reponerStock(Map.of(1L, 2));
     }
 
     @Test
     void no_se_puede_anular_un_voucher_retirado() {
-        when(repository.findByCodigo("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.RETIRADO)));
+        when(repository.buscarParaModificar("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.RETIRADO)));
 
         assertThrows(ReglaNegocioException.class, () -> service.anular("CS-ABCD-0001"));
-        verify(ofertasClient, never()).reponerStock(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(ofertasClient, never()).reponerStock(any());
     }
 
     @Test

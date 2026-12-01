@@ -51,7 +51,14 @@ Planificación en Trello: _pegar aquí el enlace al tablero_
 | "Anular compra" | ms-vouchers → ms-ofertas | **Eliminar** `DELETE /api/vouchers/{codigo}` (repone stock) |
 
 Si los microservicios no responden, la app **no se cae**: sigue mostrando lo guardado en Room y avisa
-"Sin conexión con el servidor".
+"Sin conexión con el servidor". El carrito y las demás pestañas también abren sin internet, porque las animaciones
+de sus íconos vienen dentro de la app. Comprar, publicar o editar sí necesita conexión con los microservicios.
+
+**Publicación y moderación:** las ofertas que publica la app quedan aprobadas de inmediato para aparecer en el mapa.
+El administrador aprueba o rechaza las que estén pendientes (hay una de ejemplo).
+
+**Ubicación:** sin permiso de ubicación, o con el GPS fuera de la región, el Inicio muestra todas las ofertas vigentes
+con un aviso. El radio y el orden por cercanía se usan solo con una ubicación dentro de la V Región.
 
 ### Recursos nativos
 | Recurso | Uso | Permiso |
@@ -59,7 +66,7 @@ Si los microservicios no responden, la app **no se cae**: sigue mostrando lo gua
 | GPS | Ofertas y tiendas cercanas; punto de retiro al publicar; CO₂ del traslado | `ACCESS_FINE/COARSE_LOCATION` |
 | Cámara y galería | Foto del producto (con `FileProvider`) | `CAMERA` |
 | Notificaciones y vibración | Voucher emitido y ofertas por vencer | `POST_NOTIFICATIONS`, `VIBRATE` |
-| Mapas | Google Maps (tiendas) y OpenStreetMap (elegir punto); "Cómo llegar" | `INTERNET` |
+| Mapas | Google Maps (ver tiendas y elegir el punto de retiro); "Cómo llegar" | `INTERNET` |
 
 ### Formularios validados
 Login, registro (RUT con dígito verificador, teléfono chileno, contraseña segura), publicar y editar oferta
@@ -89,7 +96,7 @@ No guarda nada en Room ni toca los microservicios.
 | PUT | `/api/ofertas/{id}` | Edita una oferta |
 | PATCH | `/api/ofertas/{id}/estado` | Aprueba o rechaza (`{"estado":"APROBADA"}`) |
 | PATCH | `/api/ofertas/{id}/stock/descontar` | Descuenta stock (lo usa ms-vouchers) |
-| PATCH | `/api/ofertas/{id}/stock/reponer` | Repone stock (lo usa ms-vouchers) |
+| PATCH | `/api/ofertas/stock/reponer` | Repone el stock de varias ofertas, todas o ninguna (lo usa ms-vouchers) |
 | DELETE | `/api/ofertas/{id}` | Elimina una oferta |
 
 ### Microservicio propio `ms-vouchers` (puerto 8082)
@@ -100,6 +107,16 @@ No guarda nada en Room ni toca los microservicios.
 | GET | `/api/vouchers/{codigo}` | Detalle de un voucher |
 | PATCH | `/api/vouchers/{codigo}/estado` | Marca como `RETIRADO` |
 | DELETE | `/api/vouchers/{codigo}` | Anula la compra y devuelve el stock a ms-ofertas |
+
+**Stock con operaciones simultáneas:**
+- **Vender:** una sola instrucción SQL revisa y descuenta el stock, para no vender más unidades de las que hay.
+- **Cambiar el estado:** con `@DynamicUpdate` se guardan solo las columnas que cambiaron y no se sobrescribe el stock.
+- **Anular:** se bloquea la fila del voucher y el stock se repone una sola vez. Si `ms-ofertas` no responde, el
+  voucher se mantiene.
+- **Limitación conocida:** si se pierde la respuesta de `ms-ofertas`, un reintento podría repetir el cambio de stock.
+
+**Validaciones del servidor:** comuna y coordenadas dentro de la V Región, vencimiento futuro en las ofertas nuevas y
+límites de texto, precio y stock.
 
 Errores en JSON: `400` datos inválidos, `404` no existe, `409` regla de negocio (por ejemplo "Solo quedan 2 unidades"),
 `503` ms-ofertas no disponible.
@@ -138,7 +155,7 @@ Comprobar en el navegador: `http://localhost:8081/api/ofertas`.
 1. Abrir la carpeta raíz del proyecto en Android Studio y esperar la sincronización de Gradle.
 2. Ejecutar la configuración `app` en el emulador.
 3. En el emulador, fijar la ubicación en Viña del Mar (`-33.0150, -71.5502`) en *Extended controls → Location*.
-   Las ofertas solo aparecen si estás dentro del radio de búsqueda.
+   Así se ordenan por cercanía y se aplica el radio. Con otra ubicación se muestran todas, con un aviso.
 
 La app se conecta a `http://10.0.2.2:8081` y `:8082` (10.0.2.2 es el computador visto desde el emulador).
 **Teléfono físico:** agregar `costostock.api.host=<IP del computador>` en `local.properties` y esa IP en
@@ -154,13 +171,13 @@ La app se conecta a `http://10.0.2.2:8081` y `:8082` (10.0.2.2 es el computador 
 Tarjeta de prueba: `4242 4242 4242 4242`, vencimiento futuro (ej. `12/30`) y CVV de 3 dígitos.
 
 ### Pruebas unitarias
-App (JUnit + MockK + kotlinx-coroutines-test), 131 pruebas:
+App (JUnit + MockK + kotlinx-coroutines-test), 132 pruebas:
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-Cobertura de la lógica medida: **98,3 % de líneas** (1.712 de 1.741) y 76,6 % de ramas (590 de 770).
+Cobertura de la lógica medida: **98,3 % de líneas** (1.713 de 1.742) y 77,0 % de ramas (596 de 774).
 
 ```bash
 ./gradlew reporteCobertura
@@ -173,7 +190,8 @@ El reporte queda en `app/build/reports/jacoco/reporteCobertura/html/index.html`.
   `AppViewModelProvider`, `CostoStockApp`), Room (base de datos, DAO, entidades, `TransaccionRoom` y `DatosDePrueba`)
   ni recursos nativos. El porcentaje corresponde a la lógica medida, no a toda la app.
 
-Microservicios (JUnit 5 + Mockito), 20 pruebas. Se ejecutan desde la carpeta `microservicios/`:
+Microservicios (JUnit 5 + Mockito), 30 pruebas. `StockConcurrenteTest` usa una base H2 real en memoria para probar
+40 compras simultáneas de una oferta con 25 unidades. Se ejecutan desde la carpeta `microservicios/`:
 
 ```bash
 ./gradlew test
@@ -222,6 +240,10 @@ Signer #1 certificate SHA-256 digest: 62bb1e545266d9642d937454ea5b76000bcbdc3be4
 |---|---|
 | ![](docs/capturas/08_voucher_retirado_patch.png) | ![](docs/capturas/05_sin_conexion.png) |
 
+| Inicio sin permiso de ubicación | Carrito sin internet |
+|---|---|
+| ![](docs/capturas/09_sin_ubicacion.png) | ![](docs/capturas/10_carrito_sin_internet.png) |
+
 ---
 
 ## Arquitectura
@@ -261,5 +283,5 @@ microservicios/
 
 ## Tecnologías
 Kotlin · Jetpack Compose · Material 3 · MVVM · StateFlow · Navigation Compose · Room · **Retrofit + Gson + OkHttp** ·
-Coil · Google Maps Compose · osmdroid · Lottie · Coroutines · JUnit · **MockK** · JaCoCo ·
+Coil · Google Maps Compose · Lottie · Coroutines · JUnit · **MockK** · JaCoCo ·
 **Spring Boot 3.5 (Web, Data JPA, Validation)** · H2 · Mockito

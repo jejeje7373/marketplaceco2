@@ -11,10 +11,11 @@ import cl.costostock.vouchers.model.Voucher;
 import cl.costostock.vouchers.model.VoucherItem;
 import cl.costostock.vouchers.repository.VoucherRepository;
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class VoucherService {
 
     private static final String LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sin I ni O para no confundirlas
+    private static final Logger log = LoggerFactory.getLogger(VoucherService.class);
     private final SecureRandom random = new SecureRandom();
 
     private final VoucherRepository repository;
@@ -36,7 +38,7 @@ public class VoucherService {
 
     /**
      * Emite un voucher: consulta cada oferta en ms-ofertas, descuenta su stock y guarda la compra.
-     * Si alguna oferta falla, devuelve el stock que ya se había descontado (compensación).
+     * Si falla una oferta o el guardado del voucher, devuelve el stock ya descontado (compensación).
      */
     @Transactional
     public VoucherResponse crear(CrearVoucherRequest request) {
@@ -47,23 +49,28 @@ public class VoucherService {
         Map<Long, OfertaRemota> ofertas = new LinkedHashMap<>();
         cantidades.keySet().forEach(id -> ofertas.put(id, ofertasClient.obtener(id)));
 
-        List<Long> descontadas = new ArrayList<>();
+        Map<Long, Integer> descontadas = new LinkedHashMap<>();
         try {
             for (Map.Entry<Long, Integer> e : cantidades.entrySet()) {
                 ofertasClient.descontarStock(e.getKey(), e.getValue());
-                descontadas.add(e.getKey());
+                descontadas.put(e.getKey(), e.getValue());
             }
+            // saveAndFlush guarda de inmediato: si la base de datos lo rechaza, se alcanza a compensar
+            Voucher guardado = repository.saveAndFlush(armarVoucher(request.usuarioId(), cantidades, ofertas));
+            return VoucherResponse.desde(guardado);
         } catch (RuntimeException error) {
-            descontadas.forEach(id -> reponerSinFallar(id, cantidades.get(id)));
+            compensar(descontadas);
             throw error;
         }
+    }
 
+    private Voucher armarVoucher(Long usuarioId, Map<Long, Integer> cantidades, Map<Long, OfertaRemota> ofertas) {
         Voucher voucher = new Voucher();
         voucher.setCodigo(generarCodigo());
-        voucher.setUsuarioId(request.usuarioId());
+        voucher.setUsuarioId(usuarioId);
         voucher.setFecha(System.currentTimeMillis());
         voucher.setEstado(EstadoVoucher.EMITIDO);
-        int total = 0;
+        long total = 0; // long: un total muy grande no cabe en un int
         double co2 = 0;
         for (Map.Entry<Long, Integer> e : cantidades.entrySet()) {
             OfertaRemota o = ofertas.get(e.getKey());
@@ -77,12 +84,15 @@ public class VoucherService {
             item.setCo2Kg(o.co2PorUnidadKg() * cantidad);
             item.setPuntoRetiro(o.puntoRetiro() + ", " + o.comuna());
             voucher.agregarItem(item);
-            total += o.precioOferta() * cantidad;
+            total += (long) o.precioOferta() * cantidad;
             co2 += item.getCo2Kg();
         }
-        voucher.setTotal(total);
+        if (total > Integer.MAX_VALUE) {
+            throw new ReglaNegocioException("El total de la compra es demasiado alto");
+        }
+        voucher.setTotal((int) total);
         voucher.setCo2TotalKg(co2);
-        return VoucherResponse.desde(repository.save(voucher));
+        return voucher;
     }
 
     /** Lista los vouchers de un comprador, los que incluyen productos de un proveedor, o todos. */
@@ -103,7 +113,7 @@ public class VoucherService {
     /** Solo se permite pasar de EMITIDO a RETIRADO. */
     @Transactional
     public VoucherResponse cambiarEstado(String codigo, EstadoVoucher nuevo) {
-        Voucher voucher = buscar(codigo);
+        Voucher voucher = buscarParaModificar(codigo);
         if (nuevo != EstadoVoucher.RETIRADO) {
             throw new ReglaNegocioException("Un voucher solo puede pasar a RETIRADO");
         }
@@ -114,15 +124,27 @@ public class VoucherService {
         return VoucherResponse.desde(repository.save(voucher));
     }
 
-    /** Anula un voucher no retirado: devuelve el stock a ms-ofertas y borra el registro. */
+    /**
+     * Anula un voucher no retirado y devuelve su stock a ms-ofertas en una sola petición.
+     * Primero se borra con flush, sin confirmar la transacción: si ms-ofertas falla, el borrado
+     * se deshace y el voucher se mantiene.
+     */
     @Transactional
     public void anular(String codigo) {
-        Voucher voucher = buscar(codigo);
+        Voucher voucher = buscarParaModificar(codigo);
         if (voucher.getEstado() == EstadoVoucher.RETIRADO) {
             throw new ReglaNegocioException("No se puede anular un voucher que ya fue retirado");
         }
-        voucher.getItems().forEach(i -> ofertasClient.reponerStock(i.getOfertaId(), i.getCantidad()));
+        Map<Long, Integer> cantidades = new LinkedHashMap<>();
+        voucher.getItems().forEach(i -> cantidades.merge(i.getOfertaId(), i.getCantidad(), Integer::sum));
         repository.delete(voucher);
+        repository.flush();
+        ofertasClient.reponerStock(cantidades);
+    }
+
+    private Voucher buscarParaModificar(String codigo) {
+        return repository.buscarParaModificar(codigo)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el voucher " + codigo));
     }
 
     private Voucher buscar(String codigo) {
@@ -130,11 +152,13 @@ public class VoucherService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el voucher " + codigo));
     }
 
-    private void reponerSinFallar(Long ofertaId, int cantidad) {
+    /** Devuelve el stock ya descontado. Si no puede, lo registra para corregirlo a mano. */
+    private void compensar(Map<Long, Integer> descontadas) {
+        if (descontadas.isEmpty()) return;
         try {
-            ofertasClient.reponerStock(ofertaId, cantidad);
-        } catch (RuntimeException ignorado) {
-            // si tampoco se puede reponer, el error original es el que se informa
+            ofertasClient.reponerStock(descontadas);
+        } catch (RuntimeException e) {
+            log.error("No se pudo devolver el stock {}. Hay que corregirlo a mano.", descontadas, e);
         }
     }
 

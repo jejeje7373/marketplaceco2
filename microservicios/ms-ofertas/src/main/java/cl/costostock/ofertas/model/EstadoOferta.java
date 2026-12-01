@@ -1,6 +1,6 @@
 package cl.costostock.ofertas.model;
 
-/** Una oferta queda PENDIENTE hasta que el administrador la aprueba o la rechaza. */
+/** La app publica ofertas APROBADAS; el administrador revisa las que estén PENDIENTES. */
 public enum EstadoOferta {
     PENDIENTE,
     APROBADA,

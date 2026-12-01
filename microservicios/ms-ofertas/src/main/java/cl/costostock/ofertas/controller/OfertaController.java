@@ -3,6 +3,7 @@ package cl.costostock.ofertas.controller;
 import cl.costostock.ofertas.dto.CambioEstadoRequest;
 import cl.costostock.ofertas.dto.CambioStockRequest;
 import cl.costostock.ofertas.dto.OfertaRequest;
+import cl.costostock.ofertas.dto.ReponerStockRequest;
 import cl.costostock.ofertas.model.EstadoOferta;
 import cl.costostock.ofertas.model.Oferta;
 import cl.costostock.ofertas.service.OfertaService;
@@ -30,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
  * PUT    /api/ofertas/{id}                 editar
  * PATCH  /api/ofertas/{id}/estado          aprobar / rechazar (administrador)
  * PATCH  /api/ofertas/{id}/stock/descontar lo usa ms-vouchers al vender
- * PATCH  /api/ofertas/{id}/stock/reponer   lo usa ms-vouchers al anular
+ * PATCH  /api/ofertas/stock/reponer        lo usa ms-vouchers al anular (varias ofertas, todo o nada)
  * DELETE /api/ofertas/{id}                 eliminar
  */
 @RestController
@@ -75,9 +76,10 @@ public class OfertaController {
         return service.descontarStock(id, request.cantidad());
     }
 
-    @PatchMapping("/{id}/stock/reponer")
-    public Oferta reponerStock(@PathVariable Long id, @Valid @RequestBody CambioStockRequest request) {
-        return service.reponerStock(id, request.cantidad());
+    @PatchMapping("/stock/reponer")
+    public ResponseEntity<Void> reponerStock(@Valid @RequestBody ReponerStockRequest request) {
+        service.reponerStock(request.items());
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")

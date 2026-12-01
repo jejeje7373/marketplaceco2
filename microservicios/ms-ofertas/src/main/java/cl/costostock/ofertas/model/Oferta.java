@@ -8,9 +8,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** Entidad JPA: cada fila de la tabla "ofertas" es un producto excedente publicado. */
+/**
+ * Entidad JPA: cada fila de la tabla "ofertas" es un producto excedente publicado.
+ * Con @DynamicUpdate, al guardar solo se actualizan las columnas que cambiaron: aprobar una oferta,
+ * por ejemplo, no sobrescribe el stock que otra compra acaba de descontar.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "ofertas")
 public class Oferta {
 

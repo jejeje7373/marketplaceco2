@@ -50,7 +50,7 @@ class HomeViewModelTest {
 
         coVerify { productoRepository.sincronizar() }
         assertEquals(2, vm.uiState.value.productos.size)
-        assertEquals(1, vm.uiState.value.tiendas.single().ofertasActivas.coerceAtMost(1))
+        assertEquals(2, vm.uiState.value.tiendas.single().ofertasActivas)
         assertFalse(vm.uiState.value.sinConexion)
     }
 
@@ -98,11 +98,13 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun sin_ubicacion_no_hay_ofertas_y_se_pide_el_permiso_una_vez() = runTest {
+    fun sin_ubicacion_muestra_todas_las_ofertas_y_pide_el_permiso_una_vez() = runTest {
         val vm = crear(ubicacion = null)
         observar(vm.uiState)
 
-        assertTrue(vm.uiState.value.productos.isEmpty())
+        assertEquals(2, vm.uiState.value.productos.size)
+        assertNull(vm.uiState.value.productos.first().distanciaKm)
+        assertFalse(vm.uiState.value.ordenandoPorCercania)
         assertTrue(vm.debeSolicitarUbicacion())
         assertFalse(vm.debeSolicitarUbicacion())
     }
@@ -138,6 +140,22 @@ class HomeViewModelTest {
 
         assertTrue(vm.uiState.value.mensaje!!.contains("fuera"))
         assertFalse(vm.uiState.value.ubicacionEnRegion)
+        // el radio no se aplica desde Santiago: se muestran todas, sin distancias
+        assertEquals(2, vm.uiState.value.productos.size)
+        assertNull(vm.uiState.value.productos.first().distanciaKm)
+        assertFalse(vm.uiState.value.ordenandoPorCercania)
+    }
+
+    @Test
+    fun sin_ubicacion_los_filtros_siguen_funcionando_y_el_radio_no_se_aplica() = runTest {
+        val vm = crear(ubicacion = null)
+        observar(vm.uiState)
+
+        vm.onRadioKmChange(0.0)
+        assertEquals(2, vm.uiState.value.productos.size)
+
+        vm.onCategoriaChange("Tecnología")
+        assertEquals("Audífonos", vm.uiState.value.productos.single().producto.nombre)
     }
 
     @Test

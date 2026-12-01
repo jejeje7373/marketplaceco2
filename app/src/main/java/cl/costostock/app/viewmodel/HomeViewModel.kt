@@ -48,7 +48,7 @@ data class HomeUiState(
     val sincronizando: Boolean = false,
     val sinConexion: Boolean = false
 ) {
-    val ordenandoPorCercania: Boolean get() = filtros.ordenarPorCercania && ubicacion != null
+    val ordenandoPorCercania: Boolean get() = filtros.ordenarPorCercania && ubicacionEnRegion
     val ubicacionEnRegion: Boolean get() = ubicacion?.let(RegionValparaiso::contiene) == true
     val tiendaSeleccionada: TiendaConDistancia?
         get() = tiendas.firstOrNull { it.tienda.id == tiendaSeleccionadaId }
@@ -112,25 +112,27 @@ class HomeViewModel(
         ubicacion
     ) { productos, tiendas, f, u ->
         val ahora = System.currentTimeMillis()
-        fun distancia(c: Coordenada) = u.ubicacion?.let { Geo.distanciaKm(it, c) }
+        // Sin GPS, o con el GPS fuera de la región, no se calculan distancias ni se filtra por radio
+        val ubicacionUtil = u.ubicacion?.takeIf(RegionValparaiso::contiene)
+        fun distancia(c: Coordenada) = ubicacionUtil?.let { Geo.distanciaKm(it, c) }
 
         // Alcance del proyecto: solo ofertas vigentes dentro de la V Región
         val vigentes = productos.filter {
             it.estaVigente(ahora) && Catalogos.esComunaDeLaRegion(it.comuna) &&
                 RegionValparaiso.contiene(Coordenada(it.latitud, it.longitud))
         }
-        val porCercania = f.ordenarPorCercania && u.ubicacion != null
+        val porCercania = f.ordenarPorCercania && ubicacionUtil != null
 
         val conDistancia = vigentes
             .filter { f.busqueda.isBlank() || it.nombre.contains(f.busqueda.trim(), ignoreCase = true) }
             .filter { f.categoria == Catalogos.TODAS_CATEGORIAS || it.categoria == f.categoria }
             .map { ProductoConDistancia(it, distancia(Coordenada(it.latitud, it.longitud))) }
 
-        // Las ofertas solo aparecen en donde esté cerca la persona (según el radio de 0-50 km definido por el usuario)
-        val filtradosCercanos = if (u.ubicacion != null) {
+        // Con ubicación en la región se aplica el radio elegido (0-50 km); si no, se muestran todas
+        val filtradosCercanos = if (ubicacionUtil != null) {
             conDistancia.filter { it.distanciaKm != null && it.distanciaKm <= f.radioKm }
         } else {
-            emptyList()
+            conDistancia
         }
 
         val filtrados = if (porCercania) filtradosCercanos.sortedBy { it.distanciaKm } else filtradosCercanos

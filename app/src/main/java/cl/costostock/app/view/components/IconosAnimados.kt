@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,7 +35,6 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieAnimatable
 import com.airbnb.lottie.compose.rememberLottieComposition
-import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import kotlinx.coroutines.delay
@@ -176,38 +174,32 @@ fun BotonLottie(
 /** Tiempo que espera la navegación para que el toque alcance a animarse. */
 private const val DURACION_REBOTE_MS = 380L
 
-/** Ícono animado de carrito de compras cargado vía URL desde useanimations.com. */
+/**
+ * Ícono animado del carrito (assets/carrito.json). La animación viene dentro de la app y el toque
+ * no espera a que termine: así el carrito también se abre sin internet.
+ */
 @Composable
 fun AnimatedCartIcon(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
+    tint: Color = Color.Black,
     insignia: Int = 0,
     onClick: (() -> Unit)? = null
 ) {
-    val composition by rememberLottieComposition(
-        LottieCompositionSpec.Url("https://useanimations.com/icons/shopping-cart.json")
-    )
-    var isPlaying by remember { mutableStateOf(false) }
-    val progress by animateLottieCompositionAsState(
-        composition = composition,
-        isPlaying = isPlaying,
-        iterations = 1
-    )
-
-    LaunchedEffect(progress) {
-        if (progress == 1f && isPlaying) {
-            isPlaying = false
-            onClick?.invoke()
-        }
-    }
+    var disparo by remember { mutableIntStateOf(0) }
 
     val icono = @Composable {
-        LottieAnimation(
-            composition = composition,
-            progress = { progress },
+        IconoLottie(
+            asset = IconosLottie.CARRITO,
+            disparo = disparo,
+            color = tint,
             modifier = Modifier
                 .size(size)
-                .clickable { isPlaying = true }
+                .semantics { contentDescription = "Carrito" }
+                .clickable(role = Role.Button) {
+                    disparo++
+                    onClick?.invoke()
+                }
         )
     }
 
@@ -229,7 +221,7 @@ fun AnimatedCartIcon(
     }
 }
 
-/** Ícono animado de voucher (voucher.json). */
+/** Ícono animado de vouchers (assets/voucher.json). El toque no espera a que termine la animación. */
 @Composable
 fun AnimatedVoucherIcon(
     modifier: Modifier = Modifier,
@@ -237,32 +229,18 @@ fun AnimatedVoucherIcon(
     tint: Color = Color.Black,
     onClick: (() -> Unit)? = null
 ) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("voucher.json"))
-    var isPlaying by remember { mutableStateOf(false) }
-    val progress by animateLottieCompositionAsState(
-        composition = composition,
-        isPlaying = isPlaying,
-        iterations = 1
-    )
+    var disparo by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(progress) {
-        if (progress == 1f && isPlaying) {
-            isPlaying = false
-            onClick?.invoke()
-        }
-    }
-
-    val propiedades = rememberLottieDynamicProperties(
-        rememberLottieDynamicProperty(LottieProperty.STROKE_COLOR, tint.toArgb(), "**"),
-        rememberLottieDynamicProperty(LottieProperty.COLOR, tint.toArgb(), "**")
-    )
-
-    LottieAnimation(
-        composition = composition,
-        progress = { progress },
-        dynamicProperties = propiedades,
+    IconoLottie(
+        asset = IconosLottie.VOUCHER,
+        disparo = disparo,
+        color = tint,
         modifier = modifier
             .size(size)
-            .clickable { isPlaying = true }
+            .semantics { contentDescription = "Vouchers" }
+            .clickable(role = Role.Button) {
+                disparo++
+                onClick?.invoke()
+            }
     )
 }

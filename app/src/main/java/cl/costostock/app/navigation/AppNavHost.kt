@@ -151,6 +151,7 @@ fun AppNavHost(
                                         if (pestana.ruta == Rutas.CARRITO) {
                                             AnimatedCartIcon(
                                                 size = 22.dp,
+                                                tint = colorIcono,
                                                 insignia = cantidadCarrito,
                                                 onClick = { irAPestana(pestana.ruta) }
                                             )

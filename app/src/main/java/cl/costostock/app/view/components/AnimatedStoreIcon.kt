@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -22,8 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Componente nativo en Jetpack Compose equivalente a Lively Icons con lively="scale" para tiendas. */
 @Composable
@@ -47,7 +44,6 @@ fun AnimatedStoreIcon(
             }
         }
     )
-    val scope = rememberCoroutineScope()
 
     Box(
         modifier = modifier
@@ -57,10 +53,7 @@ fun AnimatedStoreIcon(
                 indication = null
             ) {
                 clicked = true
-                scope.launch {
-                    delay(350)
-                    onClick?.invoke()
-                }
+                onClick?.invoke()
             }
     ) {
         Icon(

@@ -4,12 +4,13 @@ import cl.costostock.vouchers.exception.ReglaNegocioException;
 import cl.costostock.vouchers.exception.ServicioNoDisponibleException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /**
  * Comunicación entre microservicios: ms-vouchers llama por HTTP a ms-ofertas
@@ -44,11 +45,14 @@ public class OfertasClient {
                 .toBodilessEntity());
     }
 
-    /** PATCH /api/ofertas/{id}/stock/reponer */
-    public void reponerStock(Long ofertaId, int cantidad) {
+    /** PATCH /api/ofertas/stock/reponer: ms-ofertas repone todas las ofertas o ninguna. */
+    public void reponerStock(Map<Long, Integer> cantidades) {
+        List<Map<String, Object>> items = cantidades.entrySet().stream()
+                .map(e -> Map.<String, Object>of("ofertaId", e.getKey(), "cantidad", e.getValue()))
+                .toList();
         llamar(() -> restClient.patch()
-                .uri("/api/ofertas/{id}/stock/reponer", ofertaId)
-                .body(Map.of("cantidad", cantidad))
+                .uri("/api/ofertas/stock/reponer")
+                .body(Map.of("items", items))
                 .retrieve()
                 .toBodilessEntity());
     }
@@ -60,7 +64,8 @@ public class OfertasClient {
         } catch (HttpClientErrorException e) {
             // 404 o 409 de ms-ofertas: se reenvía su mensaje (por ejemplo "Solo quedan 2 unidades")
             throw new ReglaNegocioException(mensajeDe(e));
-        } catch (ResourceAccessException e) {
+        } catch (RestClientException e) {
+            // sin conexión, tiempo agotado o error interno (5xx) de ms-ofertas
             throw new ServicioNoDisponibleException("El servicio de ofertas no está disponible");
         }
     }

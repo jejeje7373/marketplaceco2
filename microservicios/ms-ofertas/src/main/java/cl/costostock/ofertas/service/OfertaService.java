@@ -1,11 +1,13 @@
 package cl.costostock.ofertas.service;
 
 import cl.costostock.ofertas.dto.OfertaRequest;
+import cl.costostock.ofertas.dto.ReponerStockRequest;
 import cl.costostock.ofertas.exception.RecursoNoEncontradoException;
 import cl.costostock.ofertas.exception.ReglaNegocioException;
 import cl.costostock.ofertas.model.EstadoOferta;
 import cl.costostock.ofertas.model.Oferta;
 import cl.costostock.ofertas.repository.OfertaRepository;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,8 @@ public class OfertaService {
     @Transactional
     public Oferta crear(OfertaRequest request) {
         validarPrecios(request);
+        validarUbicacion(request);
+        validarVigencia(request.vigenciaHasta());
         Oferta oferta = new Oferta();
         copiarDatos(request, oferta);
         oferta.setEstado(request.estado() != null ? request.estado() : EstadoOferta.APROBADA);
@@ -47,7 +51,12 @@ public class OfertaService {
     @Transactional
     public Oferta actualizar(Long id, OfertaRequest request) {
         validarPrecios(request);
+        validarUbicacion(request);
         Oferta oferta = obtener(id);
+        // se puede editar una oferta que ya venció, pero no ponerle una nueva fecha pasada
+        if (request.vigenciaHasta() != oferta.getVigenciaHasta()) {
+            validarVigencia(request.vigenciaHasta());
+        }
         copiarDatos(request, oferta);
         if (request.estado() != null) oferta.setEstado(request.estado());
         return repository.save(oferta);
@@ -60,29 +69,36 @@ public class OfertaService {
         return repository.save(oferta);
     }
 
-    /** Lo llama ms-vouchers al emitir un voucher: valida disponibilidad y descuenta unidades. */
+    /**
+     * Lo llama ms-vouchers al emitir un voucher. El descuento se hace con una sola instrucción SQL
+     * (ver OfertaRepository); si no se pudo, se revisa la oferta para explicar el motivo.
+     */
     @Transactional
     public Oferta descontarStock(Long id, int cantidad) {
+        long ahora = System.currentTimeMillis();
+        if (repository.descontarStock(id, cantidad, ahora) == 1) {
+            return obtener(id);
+        }
         Oferta oferta = obtener(id);
         if (oferta.getEstado() != EstadoOferta.APROBADA) {
             throw new ReglaNegocioException("La oferta " + oferta.getNombre() + " no está disponible");
         }
-        if (oferta.getVigenciaHasta() <= System.currentTimeMillis()) {
+        if (oferta.getVigenciaHasta() <= ahora) {
             throw new ReglaNegocioException("La oferta de " + oferta.getNombre() + " ya expiró");
         }
-        if (oferta.getStock() < cantidad) {
-            throw new ReglaNegocioException("Solo quedan " + oferta.getStock() + " unidades de " + oferta.getNombre());
-        }
-        oferta.setStock(oferta.getStock() - cantidad);
-        return repository.save(oferta);
+        throw new ReglaNegocioException("Solo quedan " + oferta.getStock() + " unidades de " + oferta.getNombre());
     }
 
-    /** Devuelve unidades al stock cuando se anula un voucher. */
+    /**
+     * Devuelve el stock de varias ofertas en una sola transacción: se reponen todas o ninguna.
+     * Si una oferta ya fue eliminada se omite, porque no queda stock que devolver.
+     * Se actualizan ordenadas por id para que dos anulaciones a la vez no se bloqueen entre sí.
+     */
     @Transactional
-    public Oferta reponerStock(Long id, int cantidad) {
-        Oferta oferta = obtener(id);
-        oferta.setStock(oferta.getStock() + cantidad);
-        return repository.save(oferta);
+    public void reponerStock(List<ReponerStockRequest.Item> items) {
+        items.stream()
+                .sorted(Comparator.comparing(ReponerStockRequest.Item::ofertaId))
+                .forEach(i -> repository.reponerStock(i.ofertaId(), i.cantidad()));
     }
 
     @Transactional
@@ -96,6 +112,19 @@ public class OfertaService {
     private void validarPrecios(OfertaRequest request) {
         if (request.precioOferta() >= request.precioOriginal()) {
             throw new ReglaNegocioException("El precio de oferta debe ser menor al precio original");
+        }
+    }
+
+    private void validarUbicacion(OfertaRequest request) {
+        if (!RegionValparaiso.esComuna(request.comuna())
+                || !RegionValparaiso.contiene(request.latitud(), request.longitud())) {
+            throw new ReglaNegocioException("El punto de retiro debe estar en la Región de Valparaíso");
+        }
+    }
+
+    private void validarVigencia(long vigenciaHasta) {
+        if (vigenciaHasta <= System.currentTimeMillis()) {
+            throw new ReglaNegocioException("La oferta debe vencer en una fecha futura");
         }
     }
 

@@ -1,9 +1,11 @@
 package cl.costostock.vouchers.repository;
 
 import cl.costostock.vouchers.model.Voucher;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,6 +13,14 @@ import org.springframework.data.repository.query.Param;
 public interface VoucherRepository extends JpaRepository<Voucher, Long> {
 
     Optional<Voucher> findByCodigo(String codigo);
+
+    /**
+     * Busca el voucher y bloquea su fila hasta terminar la transacción, para que dos solicitudes
+     * no puedan anularlo o retirarlo al mismo tiempo.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Voucher v where v.codigo = :codigo")
+    Optional<Voucher> buscarParaModificar(@Param("codigo") String codigo);
 
     boolean existsByCodigo(String codigo);
 
