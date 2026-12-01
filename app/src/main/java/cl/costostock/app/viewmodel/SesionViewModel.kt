@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 sealed interface EstadoSesion {
     data object Cargando : EstadoSesion
@@ -36,5 +37,12 @@ class SesionViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    fun cerrarSesion() = authRepository.cerrarSesion()
+    init {
+        // al abrir la app se renueva el token; si ya venció, se vuelve al login
+        viewModelScope.launch { authRepository.renovarSesion() }
+    }
+
+    fun cerrarSesion() {
+        viewModelScope.launch { authRepository.cerrarSesion() }
+    }
 }

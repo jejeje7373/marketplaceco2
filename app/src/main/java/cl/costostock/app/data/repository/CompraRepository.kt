@@ -1,5 +1,6 @@
 package cl.costostock.app.data.repository
 
+import cl.costostock.app.data.local.DatosDePrueba
 import cl.costostock.app.data.local.Transaccion
 import cl.costostock.app.data.local.aModelo
 import cl.costostock.app.data.local.dao.CarritoDao
@@ -85,10 +86,7 @@ class CompraRepository(
 
         val voucher = llamarApi {
             vouchersApi.crear(
-                CrearVoucherDto(
-                    usuarioId = usuarioId,
-                    items = items.map { ItemVoucherRequestDto(it.producto.id, it.item.cantidad) }
-                )
+                CrearVoucherDto(items.map { ItemVoucherRequestDto(it.producto.id, it.item.cantidad) })
             )
         }.getOrElse { return Result.failure(it) }
 
@@ -103,14 +101,23 @@ class CompraRepository(
 
     // ---------- Vouchers (GET, PATCH y DELETE en ms-vouchers) ----------
 
-    /** GET /api/vouchers?usuarioId= : trae los estados actualizados y los vouchers que falten en Room. */
+    /**
+     * GET /api/vouchers: trae los estados actualizados y los vouchers que falten en Room,
+     * y borra los que se anularon desde otro teléfono.
+     */
     suspend fun sincronizarVouchers(usuarioId: Long): Result<Int> = llamarApi {
-        val remotos = vouchersApi.listarDeUsuario(usuarioId)
+        // se leen antes de consultar, para no borrar una compra que se haga mientras tanto
+        val codigosLocales = compraDao.obtenerCodigos(usuarioId)
+        val remotos = vouchersApi.listar().filter { it.usuarioId == usuarioId }
         remotos.forEach { v ->
             val local = compraDao.obtenerPorCodigo(v.codigo)
             if (local == null) guardarCopiaLocal(v, ultimos4Tarjeta = "----")
             else if (local.estado != v.estado) compraDao.actualizarEstado(v.codigo, v.estado)
         }
+        val codigosRemotos = remotos.map { it.codigo }.toSet()
+        codigosLocales
+            .filter { it !in codigosRemotos && !it.startsWith(DatosDePrueba.PREFIJO_HISTORIAL) }
+            .forEach { compraDao.eliminarPorCodigo(it) }
         remotos.size
     }
 

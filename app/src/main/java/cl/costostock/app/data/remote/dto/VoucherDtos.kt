@@ -2,9 +2,11 @@ package cl.costostock.app.data.remote.dto
 
 /** DTOs del microservicio ms-vouchers. */
 
-/** Cuerpo de POST /api/vouchers: solo qué ofertas y cuántas unidades (el precio lo pone el servidor). */
+/**
+ * Cuerpo de POST /api/vouchers: solo qué ofertas y cuántas unidades.
+ * El servidor pone el precio y obtiene al comprador del token.
+ */
 data class CrearVoucherDto(
-    val usuarioId: Long,
     val items: List<ItemVoucherRequestDto>
 )
 

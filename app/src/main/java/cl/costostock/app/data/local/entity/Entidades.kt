@@ -7,17 +7,16 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
-@Entity(
-    tableName = "usuarios",
-    indices = [Index(value = ["email"], unique = true)]
-)
+/**
+ * Copia local de la cuenta que inició sesión y, si es el administrador, de los proveedores por validar.
+ * El id lo entrega ms-usuarios. Las contraseñas no se guardan en el teléfono.
+ */
+@Entity(tableName = "usuarios")
 data class UsuarioEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val id: Long,
     val nombre: String,
     val email: String,
     val telefono: String,
-    val passwordHash: String,     // nunca se guarda la contraseña en texto plano
-    val salt: String,
     val rol: String,
     val nombreComercial: String? = null,
     val rut: String? = null,
@@ -27,6 +26,17 @@ data class UsuarioEntity(
     val comuna: String? = null,
     val latitud: Double? = null,
     val longitud: Double? = null
+)
+
+/** Datos públicos de una tienda aprobada, descargados de ms-usuarios para el mapa. */
+@Entity(tableName = "tiendas")
+data class TiendaEntity(
+    @PrimaryKey val id: Long,
+    val nombre: String,
+    val direccion: String,
+    val comuna: String,
+    val latitud: Double,
+    val longitud: Double
 )
 
 @Entity(
@@ -130,7 +140,7 @@ data class CompraConItems(
     indices = [Index("productoId"), Index(value = ["productoId", "usuarioId"]), Index("estado")]
 )
 data class PreguntaEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val id: Long,     // id de ms-usuarios
     val productoId: Long,
     val usuarioId: Long,
     val nombreUsuario: String,
@@ -148,18 +158,18 @@ data class PreguntaPendiente(
     val nombreTienda: String
 )
 
-/** Calificación de 1 a 5 estrellas que deja un comprador a una tienda después de comprar. */
+/** Calificación de 1 a 5 estrellas, descargada de ms-usuarios. */
 @Entity(
     tableName = "resenas",
-    indices = [Index("proveedorId"), Index(value = ["compraId", "proveedorId"], unique = true)]
+    indices = [Index("proveedorId"), Index(value = ["codigoVoucher", "proveedorId"], unique = true)]
 )
 data class ResenaEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val id: Long,
     val proveedorId: Long,
-    val usuarioId: Long,
-    val compraId: Long,
     val estrellas: Int,
-    val fecha: Long
+    val fecha: Long,
+    // El servidor lo envía solo en las calificaciones propias; en las demás es null
+    val codigoVoucher: String? = null
 )
 
 /** Resumen público de una tienda: ubicación, estrellas promedio, ventas y CO2 evitado. */

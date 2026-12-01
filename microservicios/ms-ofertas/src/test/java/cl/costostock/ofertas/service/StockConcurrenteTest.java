@@ -25,9 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Prueba de integración con una base H2 en memoria: aquí no se mockea nada, porque el problema
  * de vender de más solo aparece cuando la base de datos recibe varias compras a la vez.
  */
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "spring.datasource.url=jdbc:h2:mem:stock;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:stock;DB_CLOSE_DELAY=-1")
 class StockConcurrenteTest {
 
     @Autowired

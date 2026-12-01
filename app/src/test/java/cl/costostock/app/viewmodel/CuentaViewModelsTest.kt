@@ -5,6 +5,7 @@ import cl.costostock.app.data.repository.AuthRepository
 import cl.costostock.app.data.repository.CompraRepository
 import cl.costostock.app.data.repository.ProductoRepository
 import cl.costostock.app.data.repository.TiendaRepository
+import cl.costostock.app.model.DireccionSugerida
 import cl.costostock.app.model.Rol
 import cl.costostock.app.model.Usuario
 import cl.costostock.app.nativo.UbicacionHelper
@@ -15,7 +16,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -108,12 +108,41 @@ class CuentaViewModelsTest {
         vm.onRutChange("76.123.456-0")
         vm.onDireccionTiendaChange("Av. Libertad 1150")
         vm.onComunaTiendaChange("Viña del Mar")
-        vm.setUbicacionMapa("Av. Libertad 1150", "Viña del Mar")
+        vm.setUbicacionMapa(Datos.VALPARAISO, "Av. Libertad 1150", "Viña del Mar")
 
         vm.registrar()
 
         assertEquals("Ese correo ya está registrado", vm.uiState.value.errorGeneral)
-        coVerify { authRepository.registrar(match { it.rol == Rol.PROVEEDOR && it.comuna == "Viña del Mar" }) }
+        coVerify {
+            authRepository.registrar(
+                match { it.rol == Rol.PROVEEDOR && it.comuna == "Viña del Mar" && it.ubicacion == Datos.VALPARAISO }
+            )
+        }
+    }
+
+    @Test
+    fun el_punto_de_la_tienda_debe_estar_en_la_region_y_se_descarta_si_cambia_la_direccion() = runTest {
+        val vm = RegistroViewModel(authRepository)
+
+        vm.setUbicacionMapa(Datos.SANTIAGO, "Alameda 100", "Viña del Mar")
+        assertNull(vm.uiState.value.ubicacionTienda)
+        assertTrue(vm.uiState.value.errorGeneral!!.contains("fuera"))
+
+        vm.setUbicacionMapa(Datos.VALPARAISO, "Calle Uno", "Viña del Mar")
+        vm.onDireccionTiendaChange("Calle Uno 123")     // solo agrega el número: el punto sigue sirviendo
+        vm.onComunaTiendaChange("Viña del Mar")         // misma comuna
+        assertEquals(Datos.VALPARAISO, vm.uiState.value.ubicacionTienda)
+        assertNull(vm.uiState.value.errorGeneral)
+
+        vm.onComunaTiendaChange("Quilpué")
+        assertNull(vm.uiState.value.ubicacionTienda)
+
+        vm.setUbicacionMapa(Datos.VALPARAISO, "Calle Uno 123", "Viña del Mar")
+        vm.onSugerenciaElegida(DireccionSugerida("Blanco 1131", "Valparaíso"))
+        assertNull(vm.uiState.value.ubicacionTienda)
+        assertEquals("Blanco 1131", vm.uiState.value.direccionTienda.valor)
+        assertNull(vm.uiState.value.direccionTienda.error)
+        assertEquals("Valparaíso", vm.uiState.value.comunaTienda.valor)
     }
 
     @Test
@@ -142,10 +171,11 @@ class CuentaViewModelsTest {
         assertTrue(vm.estado.value is EstadoSesion.Activa)
         assertEquals(3, vm.cantidadCarrito.value)
 
+        coVerify { authRepository.renovarSesion() } // al abrir la app
         usuario.value = null
         assertEquals(EstadoSesion.SinSesion, vm.estado.value)
         vm.cerrarSesion()
-        verify { authRepository.cerrarSesion() }
+        coVerify { authRepository.cerrarSesion() }
     }
 
     // ---------- Perfil de tienda ----------

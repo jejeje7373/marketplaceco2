@@ -5,9 +5,12 @@ import cl.costostock.app.data.repository.AuthRepository
 import cl.costostock.app.data.repository.CompraRepository
 import cl.costostock.app.data.repository.EdicionOferta
 import cl.costostock.app.data.repository.ProductoRepository
+import cl.costostock.app.data.repository.TiendaRepository
+import cl.costostock.app.model.DireccionSugerida
 import cl.costostock.app.model.EstadoPublicacion
 import cl.costostock.app.model.Pregunta
 import cl.costostock.app.model.PreguntaPorModerar
+import cl.costostock.app.model.Usuario
 import cl.costostock.app.nativo.UbicacionHelper
 import cl.costostock.app.testutil.Datos
 import cl.costostock.app.testutil.MainDispatcherRule
@@ -16,6 +19,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -33,7 +37,8 @@ class ProveedorViewModelsTest {
 
     private val productoRepository = mockk<ProductoRepository>(relaxed = true)
     private val compraRepository = mockk<CompraRepository>()
-    private val authRepository = mockk<AuthRepository>()
+    private val authRepository = mockk<AuthRepository>(relaxed = true)
+    private val tiendaRepository = mockk<TiendaRepository>()
     private val gps = mockk<UbicacionHelper>()
 
     // ---------- Panel: editar y eliminar ofertas ----------
@@ -46,6 +51,7 @@ class ProveedorViewModelsTest {
         every { productoRepository.preguntasSinResponder(8) } returns flowOf(1)
         every { compraRepository.metricasProveedor(8) } returns flowOf(MetricasVentas(18, 50_000, 40.0))
         coEvery { productoRepository.sincronizar() } returns Result.success(2)
+        coEvery { productoRepository.sincronizarPreguntas() } returns Result.success(Unit)
         return PanelProveedorViewModel(productoRepository, compraRepository, authRepository)
     }
 
@@ -55,6 +61,7 @@ class ProveedorViewModelsTest {
         observar(vm.uiState)
 
         coVerify { productoRepository.sincronizar() }
+        coVerify { productoRepository.sincronizarPreguntas() }
         assertEquals(1, vm.uiState.value.activos)
         assertEquals(1, vm.uiState.value.pendientes)
         assertEquals(18, vm.uiState.value.metricas.unidades)
@@ -132,13 +139,13 @@ class ProveedorViewModelsTest {
 
         assertEquals("Revisa los campos marcados en rojo", vm.uiState.value.mensaje)
         assertTrue(vm.uiState.value.errorImagen != null)
-        coVerify(exactly = 0) { productoRepository.publicar(any(), any()) }
+        coVerify(exactly = 0) { productoRepository.publicar(any()) }
     }
 
     @Test
     fun publicar_valido_envia_post_al_microservicio() = runTest {
         val vm = publicar()
-        coEvery { productoRepository.publicar(any(), any()) } returns Result.success(22)
+        coEvery { productoRepository.publicar(any()) } returns Result.success(22)
         vm.llenar()
 
         assertEquals(64, vm.uiState.value.descuento)
@@ -146,7 +153,7 @@ class ProveedorViewModelsTest {
         vm.publicar()
 
         assertTrue(vm.uiState.value.publicado)
-        coVerify { productoRepository.publicar(any(), match { it.nombre == "Pan de molde" && it.stock == 20 }) }
+        coVerify { productoRepository.publicar(match { it.nombre == "Pan de molde" && it.stock == 20 }) }
         vm.reiniciar()
         assertEquals("", vm.uiState.value.nombre.valor)
     }
@@ -154,7 +161,7 @@ class ProveedorViewModelsTest {
     @Test
     fun publicar_sin_servidor_muestra_el_error() = runTest {
         val vm = publicar()
-        coEvery { productoRepository.publicar(any(), any()) } returns Result.failure(Exception("No hay conexión"))
+        coEvery { productoRepository.publicar(any()) } returns Result.failure(Exception("No hay conexión"))
         vm.llenar()
 
         vm.publicar()
@@ -166,12 +173,19 @@ class ProveedorViewModelsTest {
     }
 
     @Test
-    fun proveedor_sin_aprobar_no_puede_publicar() = runTest {
-        val vm = publicar(aprobado = false)
+    fun proveedor_sin_aprobar_no_puede_publicar_hasta_que_lo_validan() = runTest {
+        val cuenta = MutableStateFlow<Usuario?>(Datos.proveedor(aprobado = false))
+        every { authRepository.usuarioActual } returns cuenta
+        val vm = PublicarProductoViewModel(productoRepository, authRepository, gps)
 
+        coVerify { authRepository.renovarSesion() } // pregunta si ya lo aprobaron
         vm.publicar()
-
         assertTrue(vm.uiState.value.mensaje!!.contains("validada"))
+
+        vm.onDireccionChange("Blanco 1131")
+        cuenta.value = Datos.proveedor(aprobado = true)
+        assertTrue(vm.uiState.value.proveedorAprobado)
+        assertEquals("Blanco 1131", vm.uiState.value.direccion.valor) // no borra lo que ya escribió
     }
 
     @Test
@@ -201,8 +215,17 @@ class ProveedorViewModelsTest {
         vm.usarUbicacionActual()
         assertEquals(Datos.VALPARAISO, vm.uiState.value.ubicacionGps)
 
+        vm.setUbicacionMapa(Datos.SANTIAGO, "Alameda 100", "Viña del Mar")
+        assertTrue(vm.uiState.value.mensaje!!.contains("fuera"))
+        assertEquals(Datos.VALPARAISO, vm.uiState.value.ubicacionGps) // conserva el punto válido
+
         vm.setUbicacionMapa(Datos.VALPARAISO, "Blanco 1131", "Valparaíso")
         assertEquals("Valparaíso", vm.uiState.value.comuna.valor)
+
+        vm.onSugerenciaElegida(DireccionSugerida("Av. Borgoño 21300", "Concón"))
+        assertNull(vm.uiState.value.ubicacionGps) // el punto anterior era de otra dirección
+        assertEquals("Concón", vm.uiState.value.comuna.valor)
+        assertNull(vm.uiState.value.direccion.error)
 
         vm.onDireccionChange("Calle")
         vm.onComunaChange("Santiago")
@@ -219,11 +242,23 @@ class ProveedorViewModelsTest {
         Pregunta(5, 1, 3, "Ana", "¿Tiene garantía?", null, 0, EstadoPublicacion.PENDIENTE), "Audífonos", "TechZone"
     )
 
-    private fun admin(): AdminViewModel {
+    private fun admin(sincronizacionPendientes: Result<Unit> = Result.success(Unit)): AdminViewModel {
         every { productoRepository.pendientes } returns flowOf(listOf(Datos.producto(9, estado = EstadoPublicacion.PENDIENTE)))
-        every { productoRepository.proveedoresPendientes } returns flowOf(listOf(Datos.proveedor(false)))
+        every { tiendaRepository.proveedoresPendientes } returns flowOf(listOf(Datos.proveedor(false)))
         every { productoRepository.preguntasPendientes } returns flowOf(listOf(pregunta))
-        return AdminViewModel(productoRepository)
+        coEvery { productoRepository.sincronizar() } returns Result.success(1)
+        coEvery { productoRepository.sincronizarPreguntas() } returns Result.success(Unit)
+        coEvery { tiendaRepository.sincronizarPendientes() } returns sincronizacionPendientes
+        return AdminViewModel(productoRepository, tiendaRepository)
+    }
+
+    @Test
+    fun admin_avisa_si_no_pudo_actualizar_las_solicitudes() = runTest {
+        val vm = admin(sincronizacionPendientes = Result.failure(Exception("No hay conexión")))
+        observar(vm.uiState)
+
+        assertEquals("No hay conexión", vm.uiState.value.mensaje)
+        coVerify { productoRepository.sincronizarPreguntas() }
     }
 
     @Test
@@ -245,21 +280,27 @@ class ProveedorViewModelsTest {
     fun admin_modera_preguntas_y_proveedores() = runTest {
         val vm = admin()
         observar(vm.uiState)
+        coEvery { productoRepository.moderarPregunta(5, any()) } returns Result.success(Unit)
+        coEvery { tiendaRepository.aprobarProveedor(8) } returns Result.success(Unit)
+        coEvery { tiendaRepository.rechazarProveedor(8) } returnsMany listOf(
+            Result.success(Unit), Result.failure(Exception("Esa cuenta no está esperando aprobación"))
+        )
 
         vm.aprobarPregunta(pregunta)
         assertTrue(vm.uiState.value.mensaje!!.contains("Audífonos"))
         vm.rechazarPregunta(pregunta)
+        assertTrue(vm.uiState.value.mensaje!!.contains("rechazada"))
         vm.aprobarProveedor(Datos.proveedor(false))
         assertTrue(vm.uiState.value.mensaje!!.contains("Almacén Central"))
         vm.rechazarProveedor(Datos.proveedor(false))
         assertEquals("Solicitud de proveedor rechazada", vm.uiState.value.mensaje)
+        vm.rechazarProveedor(Datos.proveedor(false))
+        assertEquals("Esa cuenta no está esperando aprobación", vm.uiState.value.mensaje)
         vm.mensajeMostrado()
         assertNull(vm.uiState.value.mensaje)
 
-        coVerify { productoRepository.aprobarPregunta(5) }
-        coVerify { productoRepository.rechazarPregunta(5) }
-        coVerify { productoRepository.aprobarProveedor(8) }
-        coVerify { productoRepository.rechazarProveedor(8) }
+        coVerify { productoRepository.moderarPregunta(5, EstadoPublicacion.APROBADA) }
+        coVerify { productoRepository.moderarPregunta(5, EstadoPublicacion.RECHAZADA) }
     }
 
     @Test

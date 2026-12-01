@@ -3,26 +3,23 @@ package cl.costostock.app.data.local
 import androidx.room.withTransaction
 import cl.costostock.app.data.local.entity.CompraEntity
 import cl.costostock.app.data.local.entity.CompraItemEntity
-import cl.costostock.app.data.local.entity.PreguntaEntity
 import cl.costostock.app.data.local.entity.ProductoEntity
-import cl.costostock.app.data.local.entity.ResenaEntity
-import cl.costostock.app.data.local.entity.UsuarioEntity
-import cl.costostock.app.data.session.PasswordHasher
+import cl.costostock.app.data.local.entity.TiendaEntity
 import cl.costostock.app.domain.co2.Co2Calculator
 import cl.costostock.app.model.EstadoPublicacion
-import cl.costostock.app.model.Rol
 import java.util.Locale
 import kotlin.random.Random
 
 /**
- * Carga inicial con datos ficticios: tiendas de la Región de Valparaíso, ofertas,
- * un historial de ventas con calificaciones y preguntas de ejemplo.
- * Se ejecuta solo cuando la base de datos está vacía.
+ * Carga inicial de Room con datos ficticios: tiendas de la Región de Valparaíso, ofertas y un
+ * historial de ventas. Así hay catálogo aunque todavía no se haya podido sincronizar.
+ * Los ids son los mismos que usan los microservicios, que son la fuente oficial: las cuentas,
+ * las calificaciones y las preguntas vienen solo de ms-usuarios.
  * No contiene información personal real (Ley 19.628 / 21.719).
  */
 object DatosDePrueba {
 
-    /** Credenciales de prueba documentadas en el README. */
+    /** Cuentas de prueba de ms-usuarios, documentadas en el README. */
     const val EMAIL_COMPRADOR = "comprador@costostock.cl"
     const val EMAIL_PROVEEDOR = "proveedor@costostock.cl"
     const val EMAIL_ADMIN = "admin@costostock.cl"
@@ -30,58 +27,30 @@ object DatosDePrueba {
     private const val HORA = 3_600_000L
     private const val DIA = 24 * HORA
 
-    /** Tienda ficticia con su ubicación dentro de la V Región. */
-    private class Tienda(
-        val id: Long,
-        val nombre: String,
-        val direccion: String,
-        val comuna: String,
-        val latitud: Double,
-        val longitud: Double
-    )
+    /** Prefijo de las ventas de ejemplo: existen solo en el teléfono, no en ms-vouchers. */
+    const val PREFIJO_HISTORIAL = "CS-HIST-"
 
     suspend fun poblarSiVacia(db: AppDatabase) {
-        if (db.usuarioDao().contar() > 0) return
+        if (db.tiendaDao().contar() > 0) return
         db.withTransaction { poblar(db) }
     }
 
     private suspend fun poblar(db: AppDatabase) {
-        val usuarioDao = db.usuarioDao()
         val ahora = System.currentTimeMillis()
         val random = Random(2026) // semilla fija: siempre los mismos datos
+        val clientes = listOf(3L, 4L, 5L, 6L, 7L) // clientes ficticios de ms-usuarios
 
-        usuarioDao.insertar(usuario("Camila Rojas", EMAIL_COMPRADOR, "Comprador123", Rol.COMPRADOR))
-        usuarioDao.insertar(usuario("Admin Costo Stock", EMAIL_ADMIN, "Admin1234", Rol.ADMIN))
-
-        // Clientes ficticios que generan el historial de ventas y reseñas
-        val clientes = listOf("Ana Fuentes", "Jorge Vidal", "Valentina Araya", "Matías Torres", "Sofía Reyes")
-            .mapIndexed { i, nombre ->
-                usuarioDao.insertar(usuario(nombre, "cliente${i + 1}@costostock.cl", "Cliente123", Rol.COMPRADOR))
-            }
-
-        suspend fun tienda(
-            contacto: String, email: String, comercio: String, rut: String,
-            direccion: String, comuna: String, lat: Double, lon: Double, aprobado: Boolean = true
-        ): Tienda {
-            val id = usuarioDao.insertar(
-                usuario(contacto, email, "Proveedor123", Rol.PROVEEDOR, comercio, rut, aprobado)
-                    .copy(direccion = direccion, comuna = comuna, latitud = lat, longitud = lon)
-            )
-            return Tienda(id, comercio, direccion, comuna, lat, lon)
-        }
-
-        val almacen = tienda("Pedro Soto", EMAIL_PROVEEDOR, "Almacén Central", "76.123.456-0", "Av. Libertad 1150", "Viña del Mar", -33.0128, -71.5502)
-        val tech = tienda("Laura Pérez", "techzone@costostock.cl", "TechZone", "77.654.321-7", "Av. Pedro Montt 2010", "Valparaíso", -33.0490, -71.6115)
-        val bodega = tienda("Rodrigo Lagos", "bodegapuerto@costostock.cl", "Bodega Puerto", "76.555.111-0", "Blanco 1131", "Valparaíso", -33.0395, -71.6280)
-        val casa = tienda("Marcela Díaz", "casadeco@costostock.cl", "Casa & Deco", "77.222.333-1", "Av. Los Carrera 880", "Quilpué", -33.0470, -71.4410)
-        val outlet = tienda("Felipe Navarro", "outlet@costostock.cl", "Outlet Concón", "76.888.999-6", "Av. Borgoño 21300", "Concón", -32.9360, -71.5420)
-        val mascotas = tienda("Daniela Silva", "mascotas@costostock.cl", "Mascotas Feliz", "77.444.555-2", "Av. Valparaíso 650", "Villa Alemana", -33.0430, -71.3720)
-        val frutos = tienda("Andrés Bravo", "frutos@costostock.cl", "Frutos del Valle", "76.333.444-9", "O'Higgins 220", "Quillota", -32.8805, -71.2475)
-        // Proveedor que se registró y espera validación del administrador
-        tienda("Diego Muñoz", "petworld@costostock.cl", "PetWorld", "78.111.222-4", "Av. Urmeneta 400", "Limache", -32.9850, -71.2750, aprobado = false)
+        val almacen = TiendaEntity(8, "Almacén Central", "Av. Libertad 1150", "Viña del Mar", -33.0128, -71.5502)
+        val tech = TiendaEntity(9, "TechZone", "Av. Pedro Montt 2010", "Valparaíso", -33.0490, -71.6115)
+        val bodega = TiendaEntity(10, "Bodega Puerto", "Blanco 1131", "Valparaíso", -33.0395, -71.6280)
+        val casa = TiendaEntity(11, "Casa & Deco", "Av. Los Carrera 880", "Quilpué", -33.0470, -71.4410)
+        val outlet = TiendaEntity(12, "Outlet Concón", "Av. Borgoño 21300", "Concón", -32.9360, -71.5420)
+        val mascotas = TiendaEntity(13, "Mascotas Feliz", "Av. Valparaíso 650", "Villa Alemana", -33.0430, -71.3720)
+        val frutos = TiendaEntity(14, "Frutos del Valle", "O'Higgins 220", "Quillota", -32.8805, -71.2475)
+        db.tiendaDao().upsertTodas(listOf(almacen, tech, bodega, casa, outlet, mascotas, frutos))
 
         fun producto(
-            t: Tienda, nombre: String, descripcion: String, categoria: String,
+            t: TiendaEntity, nombre: String, descripcion: String, categoria: String,
             original: Int, oferta: Int, stock: Int, horas: Double,
             estado: EstadoPublicacion = EstadoPublicacion.APROBADA
         ) = ProductoEntity(
@@ -128,21 +97,11 @@ object DatosDePrueba {
             producto(frutos, "Mermelada casera pack 3", "Mermeladas de frutilla, damasco y mora. Excedente de producción.", "Despensa", 9990, 6490, 9, 110.0)
         ).map { it.copy(id = db.productoDao().insertar(it)) }
 
-        // ---------- Historial de ventas con calificaciones (para estrellas y métricas) ----------
-        val estrellasPorTienda = mapOf(
-            almacen.id to listOf(5, 5, 5, 4, 5, 4),
-            tech.id to listOf(5, 4, 4, 3, 5),
-            bodega.id to listOf(5, 4, 5, 4, 4),
-            casa.id to listOf(4, 3, 5, 4),
-            outlet.id to listOf(5, 5, 4),
-            mascotas.id to listOf(5, 5, 5, 4),
-            frutos.id to listOf(4, 5, 3)
-        )
+        // ---------- Historial de ventas (para las métricas) ----------
         val ventasPorTienda = mapOf(
             almacen.id to 18, tech.id to 11, bodega.id to 14, casa.id to 6,
             outlet.id to 8, mascotas.id to 9, frutos.id to 5
         )
-        val resenas = mutableListOf<ResenaEntity>()
         var correlativo = 1
         ventasPorTienda.forEach { (tiendaId, ventas) ->
             val catalogo = productos.filter { it.proveedorId == tiendaId && it.estado == EstadoPublicacion.APROBADA.name }
@@ -155,7 +114,7 @@ object DatosDePrueba {
                 val compraId = db.compraDao().insertarCompra(
                     CompraEntity(
                         usuarioId = cliente,
-                        codigoVoucher = String.format(Locale.US, "CS-HIST-%04d", correlativo++),
+                        codigoVoucher = PREFIJO_HISTORIAL + String.format(Locale.US, "%04d", correlativo++),
                         fecha = fecha,
                         total = p.precioOferta * cantidad,
                         co2TotalKg = co2,
@@ -172,56 +131,7 @@ object DatosDePrueba {
                         )
                     )
                 )
-                // 4 de cada 5 compras dejan calificación
-                if (random.nextInt(5) != 0) {
-                    val opciones = estrellasPorTienda.getValue(tiendaId)
-                    resenas += ResenaEntity(
-                        proveedorId = tiendaId, usuarioId = cliente, compraId = compraId,
-                        estrellas = opciones[random.nextInt(opciones.size)], fecha = fecha + HORA
-                    )
-                }
             }
         }
-        db.tiendaDao().insertarResenas(resenas)
-
-        // ---------- Preguntas de ejemplo (una publicada y dos esperando moderación) ----------
-        fun idDe(nombre: String) = productos.first { it.nombre == nombre }.id
-        db.preguntaDao().insertarTodas(
-            listOf(
-                PreguntaEntity(
-                    productoId = idDe("Yogurt natural pack 6"), usuarioId = clientes[0], nombreUsuario = "Ana",
-                    texto = "¿Tiene azúcar añadida?", respuesta = "No, es natural sin azúcar. ¡Ideal para postres!",
-                    fecha = ahora - 2 * HORA, estado = EstadoPublicacion.APROBADA.name
-                ),
-                PreguntaEntity(
-                    productoId = idDe("Audífonos Bluetooth"), usuarioId = clientes[1], nombreUsuario = "Jorge",
-                    texto = "¿Tienen garantía? ¿Puedo probarlos al retirar?",
-                    fecha = ahora - HORA, estado = EstadoPublicacion.PENDIENTE.name
-                ),
-                PreguntaEntity(
-                    productoId = idDe("Arroz grado 1 5kg"), usuarioId = clientes[2], nombreUsuario = "Valentina",
-                    texto = "¿El saco está roto o solo la etiqueta?",
-                    fecha = ahora - 30 * 60_000L, estado = EstadoPublicacion.PENDIENTE.name
-                )
-            )
-        )
-    }
-
-    private fun usuario(
-        nombre: String, email: String, password: String, rol: Rol,
-        comercio: String? = null, rut: String? = null, aprobado: Boolean = true
-    ): UsuarioEntity {
-        val salt = PasswordHasher.nuevoSalt()
-        return UsuarioEntity(
-            nombre = nombre,
-            email = email,
-            telefono = "+56900000000",
-            passwordHash = PasswordHasher.hash(password, salt),
-            salt = salt,
-            rol = rol.name,
-            nombreComercial = comercio,
-            rut = rut,
-            aprobado = aprobado
-        )
     }
 }

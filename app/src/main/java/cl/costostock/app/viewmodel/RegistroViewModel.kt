@@ -6,6 +6,8 @@ import cl.costostock.app.data.repository.AuthRepository
 import cl.costostock.app.data.repository.DatosRegistro
 import cl.costostock.app.domain.validation.CampoForm
 import cl.costostock.app.domain.validation.Validators
+import cl.costostock.app.model.Coordenada
+import cl.costostock.app.model.DireccionSugerida
 import cl.costostock.app.model.Rol
 import cl.costostock.app.model.Usuario
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +27,8 @@ data class RegistroUiState(
     val rut: CampoForm = CampoForm(),
     val direccionTienda: CampoForm = CampoForm(),
     val comunaTienda: CampoForm = CampoForm(),
+    /** Punto exacto elegido en el mapa; si es null, se usa el centro de la comuna. */
+    val ubicacionTienda: Coordenada? = null,
     val terminosAceptados: Boolean = false,
     val errorTerminos: String? = null,
     val cargando: Boolean = false,
@@ -82,17 +86,35 @@ class RegistroViewModel(private val authRepository: AuthRepository) : ViewModel(
         it.copy(direccionTienda = it.direccionTienda.conValor(v, Validators::direccion))
     }
 
-    fun setUbicacionMapa(direccion: String, comuna: String) {
+    /** Guarda el punto exacto elegido en el mapa, que debe estar dentro de la V Región. */
+    fun setUbicacionMapa(coordenada: Coordenada, direccion: String, comuna: String) {
+        val enRegion = Validators.ubicacionEnRegion(coordenada)
         _uiState.update {
-            it.copy(
+            if (!enRegion.esValido) it.copy(errorGeneral = enRegion.error)
+            else it.copy(
+                ubicacionTienda = coordenada,
                 direccionTienda = it.direccionTienda.conValor(direccion, Validators::direccion),
-                comunaTienda = it.comunaTienda.conValor(comuna, Validators::comunaRegion)
+                comunaTienda = it.comunaTienda.conValor(comuna, Validators::comunaRegion),
+                errorGeneral = null
             )
         }
     }
 
+    /** Al elegir otra dirección se descarta el punto anterior, porque ya no corresponde. */
+    fun onSugerenciaElegida(sugerencia: DireccionSugerida) = _uiState.update {
+        it.copy(
+            ubicacionTienda = null,
+            direccionTienda = it.direccionTienda.conValor(sugerencia.direccion, Validators::direccion),
+            comunaTienda = it.comunaTienda.conValor(sugerencia.comuna, Validators::comunaRegion)
+        )
+    }
+
+    /** Si cambia la comuna, el punto elegido antes en el mapa deja de ser válido. */
     fun onComunaTiendaChange(v: String) = _uiState.update {
-        it.copy(comunaTienda = it.comunaTienda.conValor(v, Validators::comunaRegion))
+        it.copy(
+            ubicacionTienda = it.ubicacionTienda.takeIf { _ -> v == it.comunaTienda.valor },
+            comunaTienda = it.comunaTienda.conValor(v, Validators::comunaRegion)
+        )
     }
 
     fun onTerminosChange(aceptados: Boolean) = _uiState.update {
@@ -136,7 +158,8 @@ class RegistroViewModel(private val authRepository: AuthRepository) : ViewModel(
                     nombreComercial = validado.nombreComercial.valor.takeIf { validado.esProveedor },
                     rut = validado.rut.valor.takeIf { validado.esProveedor },
                     direccion = validado.direccionTienda.valor.takeIf { validado.esProveedor },
-                    comuna = validado.comunaTienda.valor.takeIf { validado.esProveedor }
+                    comuna = validado.comunaTienda.valor.takeIf { validado.esProveedor },
+                    ubicacion = validado.ubicacionTienda.takeIf { validado.esProveedor }
                 )
             ).onSuccess { usuario ->
                 _uiState.update { it.copy(cargando = false, usuarioRegistrado = usuario) }

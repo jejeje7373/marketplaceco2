@@ -8,8 +8,8 @@ import cl.costostock.app.data.local.entity.CompraEntity
 import cl.costostock.app.data.local.entity.CompraItemEntity
 import cl.costostock.app.data.local.entity.PreguntaEntity
 import cl.costostock.app.data.local.entity.PreguntaPendiente
-import cl.costostock.app.data.session.PasswordHasher
 import cl.costostock.app.data.session.SessionManager
+import cl.costostock.app.domain.validation.Validators
 import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.Coordenada
 import cl.costostock.app.model.EstadoPublicacion
@@ -21,34 +21,12 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Contraseñas, sesión guardada, conversión de Room a modelos y reglas de los modelos. */
+/** Sesión guardada, conversión de Room a modelos y reglas de los modelos. */
 class SesionYMappersTest {
-
-    // ---------- Contraseñas ----------
-
-    @Test
-    fun la_contrasena_se_verifica_sin_guardarla_en_texto_plano() {
-        val salt = PasswordHasher.nuevoSalt()
-        val hash = PasswordHasher.hash("Comprador123", salt)
-
-        assertNotEquals("Comprador123", hash)
-        assertTrue(PasswordHasher.verificar("Comprador123", salt, hash))
-        assertFalse(PasswordHasher.verificar("otra", salt, hash))
-    }
-
-    @Test
-    fun la_misma_contrasena_con_otro_salt_da_otro_hash() {
-        val salt1 = PasswordHasher.nuevoSalt()
-        val salt2 = PasswordHasher.nuevoSalt()
-
-        assertNotEquals(salt1, salt2)
-        assertNotEquals(PasswordHasher.hash("Clave1234", salt1), PasswordHasher.hash("Clave1234", salt2))
-    }
 
     // ---------- Sesión (SharedPreferences mockeado) ----------
 
@@ -56,12 +34,14 @@ class SesionYMappersTest {
     private val prefs = mockk<SharedPreferences>()
     private val context = mockk<Context>()
 
-    private fun sesion(idGuardado: Long?): SessionManager {
+    private fun sesion(idGuardado: Long?, tokenGuardado: String? = idGuardado?.let { "token-guardado" }): SessionManager {
         every { context.getSharedPreferences(any(), any()) } returns prefs
         every { prefs.contains("usuario_id") } returns (idGuardado != null)
         every { prefs.getLong("usuario_id", any()) } returns (idGuardado ?: -1L)
+        every { prefs.getString("token", null) } returns tokenGuardado
         every { prefs.edit() } returns editor
         every { editor.putLong(any(), any()) } returns editor
+        every { editor.putString(any(), any()) } returns editor
         every { editor.remove(any()) } returns editor
         return SessionManager(context)
     }
@@ -70,22 +50,48 @@ class SesionYMappersTest {
     fun recupera_la_sesion_guardada_y_la_cierra() {
         val sesion = sesion(idGuardado = 8)
         assertEquals(8L, sesion.usuarioId.value)
+        assertEquals("token-guardado", sesion.token)
 
         sesion.cerrar()
 
         assertNull(sesion.usuarioId.value)
+        assertNull(sesion.token)
         verify { editor.remove("usuario_id") }
+        verify { editor.remove("token") }
     }
 
     @Test
-    fun iniciar_sesion_guarda_solo_el_id() {
+    fun una_sesion_antigua_sin_token_vuelve_al_login() {
+        assertNull(sesion(idGuardado = 8, tokenGuardado = null).usuarioId.value)
+    }
+
+    @Test
+    fun iniciar_sesion_guarda_el_id_y_el_token() {
         val sesion = sesion(idGuardado = null)
         assertNull(sesion.usuarioId.value)
 
-        sesion.iniciar(1)
+        sesion.iniciar(1, "abc")
 
         assertEquals(1L, sesion.usuarioId.value)
+        assertEquals("abc", sesion.token)
         verify { editor.putLong("usuario_id", 1) }
+        verify { editor.putString("token", "abc") }
+    }
+
+    @Test
+    fun solo_se_renueva_o_se_cierra_la_sesion_que_usa_ese_token() {
+        val sesion = sesion(idGuardado = 1, tokenGuardado = "actual")
+
+        assertFalse(sesion.renovar("otro", "nuevo"))
+        sesion.cerrarSiEs("otro") // respuesta atrasada de una sesión anterior
+        assertEquals("actual", sesion.token)
+
+        assertTrue(sesion.renovar("actual", "nuevo"))
+        assertEquals("nuevo", sesion.token)
+        assertEquals(1L, sesion.usuarioId.value)
+
+        sesion.cerrarSiEs("nuevo")
+        assertNull(sesion.usuarioId.value)
     }
 
     // ---------- Room a modelos ----------
@@ -147,5 +153,13 @@ class SesionYMappersTest {
         assertEquals("2,5 km", 2.5.formatoDistancia())
         assertTrue(Catalogos.esComunaDeLaRegion("Viña del Mar"))
         assertFalse(Catalogos.esComunaDeLaRegion("Santiago"))
+    }
+
+    @Test
+    fun todas_las_direcciones_sugeridas_pasan_la_validacion() {
+        Catalogos.direccionesSugeridas.forEach {
+            assertNull(it.direccion, Validators.direccion(it.direccion).error)
+            assertNull(it.comuna, Validators.comunaRegion(it.comuna).error)
+        }
     }
 }

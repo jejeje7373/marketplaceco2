@@ -114,6 +114,8 @@ class DetalleProductoViewModel(
             val p = producto.filterNotNull().first()
             cargarClima(p)
         }
+        // trae de ms-usuarios las preguntas y respuestas nuevas
+        viewModelScope.launch { productoRepository.sincronizarPreguntas() }
     }
 
     /** Consulta la API externa con las coordenadas del punto de retiro. */
@@ -178,13 +180,17 @@ class DetalleProductoViewModel(
                 return@launch
             }
             form.update { it.copy(enviando = true) }
-            productoRepository.preguntar(productoId, usuario, pregunta.valor)
-            form.update {
-                it.copy(
-                    enviando = false, pregunta = CampoForm(),
-                    mensaje = "Pregunta enviada. Se publicará cuando un administrador la apruebe"
-                )
-            }
+            productoRepository.preguntar(productoId, pregunta.valor)
+                .onSuccess {
+                    form.update {
+                        it.copy(
+                            enviando = false, pregunta = CampoForm(),
+                            mensaje = "Pregunta enviada. Se publicará cuando un administrador la apruebe"
+                        )
+                    }
+                }
+                // si falla, se conserva el texto para volver a intentarlo
+                .onFailure { e -> form.update { it.copy(enviando = false, mensaje = e.message) } }
         }
     }
 
@@ -203,7 +209,12 @@ class DetalleProductoViewModel(
         }
         viewModelScope.launch {
             productoRepository.responder(id, respuesta.valor)
-            form.update { it.copy(respondiendoId = null, respuesta = CampoForm(), mensaje = "Respuesta publicada") }
+                .onSuccess {
+                    form.update {
+                        it.copy(respondiendoId = null, respuesta = CampoForm(), mensaje = "Respuesta publicada")
+                    }
+                }
+                .onFailure { e -> form.update { it.copy(mensaje = e.message) } }
         }
     }
 

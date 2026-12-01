@@ -11,6 +11,7 @@ import cl.costostock.app.model.Coordenada
 import cl.costostock.app.model.Producto
 import cl.costostock.app.model.Tienda
 import cl.costostock.app.nativo.UbicacionHelper
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -60,20 +61,20 @@ private data class EstadoUbicacion(
     val mensaje: String? = null
 )
 
-/**
- * Inicio del comprador: mapa de tiendas y ofertas, solo de la Región de Valparaíso.
- * Si el usuario comparte su ubicación, las tiendas y ofertas más cercanas aparecen primero.
- */
-/** Resultado de la última sincronización con el microservicio de ofertas. */
+/** Resultado de la última sincronización con los microservicios. */
 private data class EstadoSincronizacion(
     val cargando: Boolean = false,
     val sinConexion: Boolean = false,
     val mensaje: String? = null
 )
 
+/**
+ * Inicio del comprador: mapa de tiendas y ofertas, solo de la Región de Valparaíso.
+ * Si el usuario comparte su ubicación, las tiendas y ofertas más cercanas aparecen primero.
+ */
 class HomeViewModel(
     private val productoRepository: ProductoRepository,
-    tiendaRepository: TiendaRepository,
+    private val tiendaRepository: TiendaRepository,
     private val ubicacionHelper: UbicacionHelper
 ) : ViewModel() {
 
@@ -87,14 +88,24 @@ class HomeViewModel(
         sincronizar()
     }
 
-    /** Descarga las ofertas del microservicio. Si falla, se siguen mostrando las guardadas en Room. */
+    /**
+     * Descarga las ofertas (ms-ofertas) y las tiendas con sus calificaciones (ms-usuarios) a la vez.
+     * Si algo falla, se sigue mostrando lo que está guardado en Room.
+     */
     fun sincronizar() {
         if (sincronizacion.value.cargando) return
         sincronizacion.update { it.copy(cargando = true) }
         viewModelScope.launch {
-            val resultado = productoRepository.sincronizar()
-            sincronizacion.value = resultado.fold(
-                onSuccess = { EstadoSincronizacion() },
+            val tiendas = async { tiendaRepository.sincronizar() }
+            val ofertas = productoRepository.sincronizar()
+            val tiendasActualizadas = tiendas.await().isSuccess
+            sincronizacion.value = ofertas.fold(
+                onSuccess = {
+                    EstadoSincronizacion(
+                        mensaje = if (tiendasActualizadas) null
+                        else "No se pudieron actualizar las tiendas: se muestran las guardadas en el teléfono"
+                    )
+                },
                 onFailure = {
                     EstadoSincronizacion(
                         sinConexion = true,

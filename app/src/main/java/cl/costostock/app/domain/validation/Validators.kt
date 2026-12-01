@@ -53,6 +53,7 @@ object Validators {
     fun password(valor: String): ValidationResult = when {
         valor.isEmpty() -> ValidationResult.error("Ingresa una contraseña")
         valor.length < 8 -> ValidationResult.error("Mínimo 8 caracteres")
+        valor.length > 64 -> ValidationResult.error("Máximo 64 caracteres")
         valor.none { it.isUpperCase() } -> ValidationResult.error("Debe incluir al menos una mayúscula")
         valor.none { it.isDigit() } -> ValidationResult.error("Debe incluir al menos un número")
         else -> ValidationResult.OK

@@ -32,42 +32,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cl.costostock.app.model.Catalogos
+import cl.costostock.app.model.DireccionSugerida
 import cl.costostock.app.view.theme.BorderGray
 import cl.costostock.app.view.theme.PrimaryOrange
 import cl.costostock.app.view.theme.TextSecondary
 
-data class SugerenciaDireccion(val principal: String, val secundaria: String, val direccionCompleta: String, val comuna: String)
-
-/** Componente de búsqueda de dirección con sugerencias desplegables idénticas a Google Maps (como en la imagen). */
+/**
+ * Campo de dirección con sugerencias. Busca en la lista local Catalogos.direccionesSugeridas,
+ * no usa internet. Para otra dirección se puede escribir a mano o elegir el punto en el mapa.
+ */
 @Composable
-fun BuscadorDireccionGoogleMaps(
+fun BuscadorDireccion(
     valorDireccion: String,
     onDireccionChange: (String) -> Unit,
-    onComunaSeleccionada: (String) -> Unit,
+    onSugerenciaElegida: (DireccionSugerida) -> Unit,
     etiqueta: String = "Dirección",
     modifier: Modifier = Modifier
 ) {
     var expandido by remember { mutableStateOf(false) }
 
-    val baseSugerencias = listOf(
-        SugerenciaDireccion("Libertad Copec", "Viña del Mar", "Av. Libertad Copec 1150", "Viña del Mar"),
-        SugerenciaDireccion("Libertad", "Viña del Mar", "Av. Libertad 500", "Viña del Mar"),
-        SugerenciaDireccion("Poniente Libertad", "Viña del Mar", "3 Poniente / Libertad", "Viña del Mar"),
-        SugerenciaDireccion("LIBERTAD 549", "Avenida Libertad, Valparaíso", "Avenida Libertad 549", "Valparaíso"),
-        SugerenciaDireccion("Avenida Libertad", "Viña del Mar", "Avenida Libertad", "Viña del Mar"),
-        SugerenciaDireccion("Pedro Montt 2010", "Valparaíso", "Av. Pedro Montt 2010", "Valparaíso"),
-        SugerenciaDireccion("Blanco 1131", "Valparaíso", "Blanco 1131", "Valparaíso"),
-        SugerenciaDireccion("Av. Los Carrera 880", "Quilpué", "Av. Los Carrera 880", "Quilpué"),
-        SugerenciaDireccion("Av. Borgoño 21300", "Concón", "Av. Borgoño 21300", "Concón"),
-        SugerenciaDireccion("Av. Valparaíso 650", "Villa Alemana", "Av. Valparaíso 650", "Villa Alemana")
-    )
-
     val sugerenciasFiltradas = remember(valorDireccion) {
         if (valorDireccion.isBlank()) emptyList()
-        else baseSugerencias.filter {
-            it.direccionCompleta.contains(valorDireccion, ignoreCase = true) ||
-            it.principal.contains(valorDireccion, ignoreCase = true) ||
-            it.secundaria.contains(valorDireccion, ignoreCase = true)
+        else Catalogos.direccionesSugeridas.filter {
+            it.direccion.contains(valorDireccion, ignoreCase = true) ||
+                it.comuna.contains(valorDireccion, ignoreCase = true)
         }
     }
 
@@ -93,7 +82,7 @@ fun BuscadorDireccionGoogleMaps(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Dropdown de sugerencias estilo Google Maps justo abajito del input
+            // Sugerencias debajo del campo
             if (expandido && sugerenciasFiltradas.isNotEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -109,8 +98,7 @@ fun BuscadorDireccionGoogleMaps(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        onDireccionChange(sug.principal)
-                                        onComunaSeleccionada(sug.comuna)
+                                        onSugerenciaElegida(sug)
                                         expandido = false
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -122,10 +110,10 @@ fun BuscadorDireccionGoogleMaps(
                                     Text(
                                         text = buildAnnotatedString {
                                             withStyle(style = SpanStyle(fontWeight = FontWeight.Bold, color = Color.Black)) {
-                                                append(sug.principal)
+                                                append(sug.direccion)
                                             }
                                             withStyle(style = SpanStyle(fontWeight = FontWeight.Normal, color = TextSecondary)) {
-                                                append(" ${sug.secundaria}")
+                                                append(" ${sug.comuna}")
                                             }
                                         },
                                         fontSize = 14.sp

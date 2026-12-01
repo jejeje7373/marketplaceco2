@@ -36,6 +36,7 @@ android {
         // URLs base de Retrofit: microservicios propios y API externa
         buildConfigField("String", "API_OFERTAS_URL", "\"http://$hostApi:8081/\"")
         buildConfigField("String", "API_VOUCHERS_URL", "\"http://$hostApi:8082/\"")
+        buildConfigField("String", "API_USUARIOS_URL", "\"http://$hostApi:8083/\"")
         buildConfigField("String", "API_CLIMA_URL", "\"https://api.open-meteo.com/\"")
     }
 

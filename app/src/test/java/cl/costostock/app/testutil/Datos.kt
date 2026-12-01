@@ -6,6 +6,8 @@ import cl.costostock.app.data.local.entity.ProductoEntity
 import cl.costostock.app.data.local.entity.UsuarioEntity
 import cl.costostock.app.data.remote.dto.ItemVoucherDto
 import cl.costostock.app.data.remote.dto.OfertaDto
+import cl.costostock.app.data.remote.dto.PreguntaDto
+import cl.costostock.app.data.remote.dto.UsuarioDto
 import cl.costostock.app.data.remote.dto.VoucherDto
 import cl.costostock.app.model.Compra
 import cl.costostock.app.model.Coordenada
@@ -80,9 +82,25 @@ object Datos {
         direccion = "Av. Libertad 1150", comuna = "Viña del Mar", ubicacion = Coordenada(-33.0128, -71.5502)
     )
 
-    fun usuarioEntity(id: Long = 1, rol: Rol = Rol.COMPRADOR, hash: String = "", salt: String = "") = UsuarioEntity(
+    fun usuarioEntity(id: Long = 1, rol: Rol = Rol.COMPRADOR) = UsuarioEntity(
         id = id, nombre = "Camila Rojas", email = "comprador@costostock.cl", telefono = "+56900000000",
-        passwordHash = hash, salt = salt, rol = rol.name
+        rol = rol.name
+    )
+
+    fun usuarioDto(id: Long = 1, rol: Rol = Rol.COMPRADOR, aprobado: Boolean = true) = UsuarioDto(
+        id = id, nombre = "Camila Rojas", email = "comprador@costostock.cl", telefono = "+56900000000",
+        rol = rol.name, aprobado = aprobado, nombreComercial = null, rut = null, direccion = null,
+        comuna = null, latitud = null, longitud = null
+    )
+
+    fun proveedorDto(id: Long = 15, aprobado: Boolean = true) = usuarioDto(id, Rol.PROVEEDOR, aprobado).copy(
+        nombreComercial = "PetWorld", direccion = "Av. Urmeneta 400", comuna = "Limache",
+        latitud = -32.985, longitud = -71.275
+    )
+
+    fun preguntaDto(id: Long = 5, estado: String = "PENDIENTE", respuesta: String? = null) = PreguntaDto(
+        id = id, ofertaId = 1, usuarioId = 1, nombreUsuario = "Camila", texto = "¿Tiene azúcar?",
+        respuesta = respuesta, fecha = 0, estado = estado
     )
 
     fun tienda(id: Long = 8) = Tienda(

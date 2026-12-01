@@ -10,7 +10,6 @@ import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
-import retrofit2.http.Query
 
 /** Servicio Retrofit del microservicio propio ms-vouchers (puerto 8082). */
 interface VouchersApiService {
@@ -18,8 +17,9 @@ interface VouchersApiService {
     @POST("api/vouchers")
     suspend fun crear(@Body voucher: CrearVoucherDto): VoucherDto
 
+    /** Los vouchers de quien inició sesión (el servidor lo sabe por el token). */
     @GET("api/vouchers")
-    suspend fun listarDeUsuario(@Query("usuarioId") usuarioId: Long): List<VoucherDto>
+    suspend fun listar(): List<VoucherDto>
 
     @GET("api/vouchers/{codigo}")
     suspend fun obtener(@Path("codigo") codigo: String): VoucherDto

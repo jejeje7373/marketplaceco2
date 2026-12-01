@@ -3,21 +3,22 @@ package cl.costostock.app.data.repository
 import cl.costostock.app.data.remote.aEntidad
 import cl.costostock.app.data.remote.aRequest
 import cl.costostock.app.data.remote.api.OfertasApiService
+import cl.costostock.app.data.remote.api.UsuariosApiService
 import cl.costostock.app.data.remote.dto.CambioEstadoOfertaDto
+import cl.costostock.app.data.remote.dto.CambioEstadoPreguntaDto
 import cl.costostock.app.data.remote.dto.OfertaRequestDto
+import cl.costostock.app.data.remote.dto.PreguntarDto
+import cl.costostock.app.data.remote.dto.ResponderDto
 import cl.costostock.app.data.remote.exigirExito
 import cl.costostock.app.data.remote.llamarApi
 import cl.costostock.app.data.local.aModelo
 import cl.costostock.app.data.local.dao.PreguntaDao
 import cl.costostock.app.data.local.dao.ProductoDao
-import cl.costostock.app.data.local.dao.UsuarioDao
-import cl.costostock.app.data.local.entity.PreguntaEntity
 import cl.costostock.app.domain.co2.Co2Calculator
 import cl.costostock.app.model.EstadoPublicacion
 import cl.costostock.app.model.Pregunta
 import cl.costostock.app.model.PreguntaPorModerar
 import cl.costostock.app.model.Producto
-import cl.costostock.app.model.Usuario
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -44,23 +45,21 @@ data class EdicionOferta(
 )
 
 /**
- * Ofertas: el microservicio ms-ofertas es la fuente oficial de los datos y Room funciona como caché.
- * Las pantallas siempre leen de Room (funciona sin conexión) y las escrituras van primero al servidor.
+ * Ofertas (ms-ofertas) y sus preguntas (ms-usuarios): los microservicios son la fuente oficial y
+ * Room funciona como caché. Las pantallas leen de Room (también sin conexión) y las escrituras van
+ * primero al servidor.
  */
 class ProductoRepository(
     private val productoDao: ProductoDao,
     private val preguntaDao: PreguntaDao,
-    private val usuarioDao: UsuarioDao,
-    private val ofertasApi: OfertasApiService
+    private val ofertasApi: OfertasApiService,
+    private val usuariosApi: UsuariosApiService
 ) {
     val aprobados: Flow<List<Producto>> =
         productoDao.observarAprobados().map { lista -> lista.map { it.aModelo() } }
 
     val pendientes: Flow<List<Producto>> =
         productoDao.observarPendientes().map { lista -> lista.map { it.aModelo() } }
-
-    val proveedoresPendientes: Flow<List<Usuario>> =
-        usuarioDao.observarProveedoresPendientes().map { lista -> lista.map { it.aModelo() } }
 
     fun producto(id: Long): Flow<Producto?> = productoDao.observarPorId(id).map { it?.aModelo() }
 
@@ -80,12 +79,10 @@ class ProductoRepository(
         remotas.size
     }
 
-    /** POST /api/ofertas. Las publicaciones nuevas quedan aprobadas de inmediato. */
-    suspend fun publicar(proveedor: Usuario, datos: NuevaPublicacion): Result<Long> = llamarApi {
+    /** POST /api/ofertas. El servidor la guarda a nombre de la tienda del token y queda aprobada. */
+    suspend fun publicar(datos: NuevaPublicacion): Result<Long> = llamarApi {
         val creada = ofertasApi.crear(
             OfertaRequestDto(
-                proveedorId = proveedor.id,
-                nombreProveedor = proveedor.nombreComercial ?: proveedor.nombre,
                 nombre = datos.nombre.trim(),
                 descripcion = datos.descripcion.trim(),
                 categoria = datos.categoria,
@@ -98,8 +95,7 @@ class ProductoRepository(
                 latitud = datos.latitud,
                 longitud = datos.longitud,
                 imagen = datos.imagen,
-                co2PorUnidadKg = Co2Calculator.factorPorUnidad(datos.categoria),
-                estado = EstadoPublicacion.APROBADA.name
+                co2PorUnidadKg = Co2Calculator.factorPorUnidad(datos.categoria)
             )
         )
         productoDao.upsert(creada.aEntidad())
@@ -131,11 +127,12 @@ class ProductoRepository(
         productoDao.upsert(actualizada.aEntidad())
     }
 
-    suspend fun aprobarProveedor(usuarioId: Long) = usuarioDao.actualizarAprobacion(usuarioId, true)
+    // ---------- Preguntas en ms-usuarios (máx. 2 por comprador y producto, moderadas por el admin) ----------
 
-    suspend fun rechazarProveedor(usuarioId: Long) = usuarioDao.eliminar(usuarioId)
-
-    // ---------- Preguntas (máx. 2 por comprador y producto, moderadas por el admin) ----------
+    /** GET /api/preguntas: el servidor envía solo las que esta cuenta puede ver. */
+    suspend fun sincronizarPreguntas(): Result<Unit> = llamarApi {
+        preguntaDao.reemplazarTodas(usuariosApi.preguntas().map { it.aEntidad() })
+    }
 
     /** Preguntas aprobadas del producto más las propias del usuario que siguen en revisión. */
     fun preguntas(productoId: Long, usuarioId: Long): Flow<List<Pregunta>> =
@@ -144,31 +141,24 @@ class ProductoRepository(
     val preguntasPendientes: Flow<List<PreguntaPorModerar>> =
         preguntaDao.observarPendientes().map { lista -> lista.map { it.aModelo() } }
 
-    suspend fun aprobarPregunta(preguntaId: Long) =
-        preguntaDao.actualizarEstado(preguntaId, EstadoPublicacion.APROBADA.name)
-
-    suspend fun rechazarPregunta(preguntaId: Long) =
-        preguntaDao.actualizarEstado(preguntaId, EstadoPublicacion.RECHAZADA.name)
+    /** PATCH /api/preguntas/{id}/estado: el administrador aprueba o rechaza. */
+    suspend fun moderarPregunta(preguntaId: Long, estado: EstadoPublicacion): Result<Unit> = llamarApi {
+        val moderada = usuariosApi.moderarPregunta(preguntaId, CambioEstadoPreguntaDto(estado.name))
+        preguntaDao.upsert(moderada.aEntidad())
+    }
 
     suspend fun preguntasDeUsuario(productoId: Long, usuarioId: Long): Int =
         preguntaDao.contarDeUsuario(productoId, usuarioId)
 
-    suspend fun preguntar(productoId: Long, usuario: Usuario, texto: String) {
-        preguntaDao.insertar(
-            PreguntaEntity(
-                productoId = productoId,
-                usuarioId = usuario.id,
-                nombreUsuario = usuario.nombre.substringBefore(" "),
-                texto = texto.trim(),
-                fecha = System.currentTimeMillis(),
-                // no se publica hasta que el administrador la apruebe
-                estado = EstadoPublicacion.PENDIENTE.name
-            )
-        )
+    /** POST /api/preguntas: queda pendiente hasta que el administrador la apruebe. */
+    suspend fun preguntar(productoId: Long, texto: String): Result<Unit> = llamarApi {
+        preguntaDao.upsert(usuariosApi.preguntar(PreguntarDto(productoId, texto.trim())).aEntidad())
     }
 
-    suspend fun responder(preguntaId: Long, respuesta: String) =
-        preguntaDao.responder(preguntaId, respuesta.trim())
+    /** PATCH /api/preguntas/{id}/respuesta: solo puede responder la tienda que publicó la oferta. */
+    suspend fun responder(preguntaId: Long, respuesta: String): Result<Unit> = llamarApi {
+        preguntaDao.upsert(usuariosApi.responder(preguntaId, ResponderDto(respuesta.trim())).aEntidad())
+    }
 
     fun preguntasSinResponder(proveedorId: Long): Flow<Int> =
         preguntaDao.observarSinResponder(proveedorId)

@@ -23,6 +23,11 @@ public class ManejadorErrores {
         return respuesta(HttpStatus.CONFLICT, e.getMessage(), null);
     }
 
+    @ExceptionHandler(SinPermisoException.class)
+    public ResponseEntity<Map<String, Object>> sinPermiso(SinPermisoException e) {
+        return respuesta(HttpStatus.FORBIDDEN, e.getMessage(), null);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> validacion(MethodArgumentNotValidException e) {
         Map<String, String> campos = new LinkedHashMap<>();

@@ -6,10 +6,12 @@ import cl.costostock.vouchers.dto.CrearVoucherRequest;
 import cl.costostock.vouchers.dto.VoucherResponse;
 import cl.costostock.vouchers.exception.RecursoNoEncontradoException;
 import cl.costostock.vouchers.exception.ReglaNegocioException;
+import cl.costostock.vouchers.exception.SinPermisoException;
 import cl.costostock.vouchers.model.EstadoVoucher;
 import cl.costostock.vouchers.model.Voucher;
 import cl.costostock.vouchers.model.VoucherItem;
 import cl.costostock.vouchers.repository.VoucherRepository;
+import cl.costostock.vouchers.seguridad.UsuarioActual;
 import java.security.SecureRandom;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +43,7 @@ public class VoucherService {
      * Si falla una oferta o el guardado del voucher, devuelve el stock ya descontado (compensación).
      */
     @Transactional
-    public VoucherResponse crear(CrearVoucherRequest request) {
+    public VoucherResponse crear(CrearVoucherRequest request, UsuarioActual comprador) {
         // si la misma oferta viene dos veces se suman sus cantidades
         Map<Long, Integer> cantidades = new LinkedHashMap<>();
         request.items().forEach(i -> cantidades.merge(i.ofertaId(), i.cantidad(), Integer::sum));
@@ -56,7 +58,7 @@ public class VoucherService {
                 descontadas.put(e.getKey(), e.getValue());
             }
             // saveAndFlush guarda de inmediato: si la base de datos lo rechaza, se alcanza a compensar
-            Voucher guardado = repository.saveAndFlush(armarVoucher(request.usuarioId(), cantidades, ofertas));
+            Voucher guardado = repository.saveAndFlush(armarVoucher(comprador.id(), cantidades, ofertas));
             return VoucherResponse.desde(guardado);
         } catch (RuntimeException error) {
             compensar(descontadas);
@@ -95,25 +97,28 @@ public class VoucherService {
         return voucher;
     }
 
-    /** Lista los vouchers de un comprador, los que incluyen productos de un proveedor, o todos. */
+    /** Cada persona ve solo lo suyo: el comprador, sus compras; la tienda, sus ventas; el administrador, todo. */
     @Transactional(readOnly = true)
-    public List<VoucherResponse> listar(Long usuarioId, Long proveedorId) {
-        List<Voucher> vouchers;
-        if (proveedorId != null) vouchers = repository.buscarPorProveedor(proveedorId);
-        else if (usuarioId != null) vouchers = repository.findByUsuarioIdOrderByFechaDesc(usuarioId);
-        else vouchers = repository.findAll(Sort.by(Sort.Direction.DESC, "fecha"));
+    public List<VoucherResponse> listar(UsuarioActual usuario) {
+        List<Voucher> vouchers = switch (usuario.rol()) {
+            case "ADMIN" -> repository.findAll(Sort.by(Sort.Direction.DESC, "fecha"));
+            case "PROVEEDOR" -> repository.buscarPorProveedor(usuario.id());
+            default -> repository.findByUsuarioIdOrderByFechaDesc(usuario.id());
+        };
         return vouchers.stream().map(VoucherResponse::desde).toList();
     }
 
     @Transactional(readOnly = true)
-    public VoucherResponse obtener(String codigo) {
-        return VoucherResponse.desde(buscar(codigo));
+    public VoucherResponse obtener(String codigo, UsuarioActual usuario) {
+        Voucher voucher = repository.findByCodigo(codigo).orElseThrow(() -> noExiste(codigo));
+        if (!usuario.esAdmin()) exigirDueno(voucher, usuario);
+        return VoucherResponse.desde(voucher);
     }
 
     /** Solo se permite pasar de EMITIDO a RETIRADO. */
     @Transactional
-    public VoucherResponse cambiarEstado(String codigo, EstadoVoucher nuevo) {
-        Voucher voucher = buscarParaModificar(codigo);
+    public VoucherResponse cambiarEstado(String codigo, EstadoVoucher nuevo, UsuarioActual comprador) {
+        Voucher voucher = buscarParaModificar(codigo, comprador);
         if (nuevo != EstadoVoucher.RETIRADO) {
             throw new ReglaNegocioException("Un voucher solo puede pasar a RETIRADO");
         }
@@ -130,8 +135,8 @@ public class VoucherService {
      * se deshace y el voucher se mantiene.
      */
     @Transactional
-    public void anular(String codigo) {
-        Voucher voucher = buscarParaModificar(codigo);
+    public void anular(String codigo, UsuarioActual comprador) {
+        Voucher voucher = buscarParaModificar(codigo, comprador);
         if (voucher.getEstado() == EstadoVoucher.RETIRADO) {
             throw new ReglaNegocioException("No se puede anular un voucher que ya fue retirado");
         }
@@ -142,14 +147,21 @@ public class VoucherService {
         ofertasClient.reponerStock(cantidades);
     }
 
-    private Voucher buscarParaModificar(String codigo) {
-        return repository.buscarParaModificar(codigo)
-                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el voucher " + codigo));
+    /** Bloquea la fila del voucher y comprueba que sea de quien hace la petición. */
+    private Voucher buscarParaModificar(String codigo, UsuarioActual comprador) {
+        Voucher voucher = repository.buscarParaModificar(codigo).orElseThrow(() -> noExiste(codigo));
+        exigirDueno(voucher, comprador);
+        return voucher;
     }
 
-    private Voucher buscar(String codigo) {
-        return repository.findByCodigo(codigo)
-                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el voucher " + codigo));
+    private void exigirDueno(Voucher voucher, UsuarioActual usuario) {
+        if (!voucher.getUsuarioId().equals(usuario.id())) {
+            throw new SinPermisoException("Este voucher es de otra persona");
+        }
+    }
+
+    private RecursoNoEncontradoException noExiste(String codigo) {
+        return new RecursoNoEncontradoException("No existe el voucher " + codigo);
     }
 
     /** Devuelve el stock ya descontado. Si no puede, lo registra para corregirlo a mano. */

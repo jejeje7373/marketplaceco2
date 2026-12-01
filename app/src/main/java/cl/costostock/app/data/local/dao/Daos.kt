@@ -17,17 +17,18 @@ import cl.costostock.app.data.local.entity.PreguntaEntity
 import cl.costostock.app.data.local.entity.PreguntaPendiente
 import cl.costostock.app.data.local.entity.ProductoEntity
 import cl.costostock.app.data.local.entity.ResenaEntity
+import cl.costostock.app.data.local.entity.TiendaEntity
 import cl.costostock.app.data.local.entity.TiendaResumen
 import cl.costostock.app.data.local.entity.UsuarioEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface UsuarioDao {
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertar(usuario: UsuarioEntity): Long
+    @Upsert
+    suspend fun upsert(usuario: UsuarioEntity)
 
-    @Query("SELECT * FROM usuarios WHERE email = :email LIMIT 1")
-    suspend fun buscarPorEmail(email: String): UsuarioEntity?
+    @Upsert
+    suspend fun upsertTodos(usuarios: List<UsuarioEntity>)
 
     @Query("SELECT * FROM usuarios WHERE id = :id")
     fun observarPorId(id: Long): Flow<UsuarioEntity?>
@@ -35,23 +36,34 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE rol = 'PROVEEDOR' AND aprobado = 0 ORDER BY id DESC")
     fun observarProveedoresPendientes(): Flow<List<UsuarioEntity>>
 
-    @Query("UPDATE usuarios SET aprobado = :aprobado WHERE id = :id")
-    suspend fun actualizarAprobacion(id: Long, aprobado: Boolean)
-
     @Query("DELETE FROM usuarios WHERE id = :id")
     suspend fun eliminar(id: Long)
 
-    @Query("SELECT COUNT(*) FROM usuarios")
-    suspend fun contar(): Int
+    @Query("DELETE FROM usuarios")
+    suspend fun borrarTodos()
+
+    @Query("DELETE FROM usuarios WHERE rol = 'PROVEEDOR' AND aprobado = 0")
+    suspend fun borrarPendientes()
+
+    /** Al iniciar sesión se borran los datos de la cuenta anterior. */
+    @Transaction
+    suspend fun reemplazarPor(usuario: UsuarioEntity) {
+        borrarTodos()
+        upsert(usuario)
+    }
+
+    /** Actualiza la lista de proveedores por validar (solo la descarga el administrador). */
+    @Transaction
+    suspend fun reemplazarPendientes(pendientes: List<UsuarioEntity>) {
+        borrarPendientes()
+        upsertTodos(pendientes)
+    }
 }
 
 @Dao
 interface ProductoDao {
     @Insert
     suspend fun insertar(producto: ProductoEntity): Long
-
-    @Insert
-    suspend fun insertarTodos(productos: List<ProductoEntity>)
 
     /** Inserta o actualiza (sin borrar la fila, así el carrito que apunta al producto se mantiene). */
     @Upsert
@@ -84,9 +96,6 @@ interface ProductoDao {
 
     @Query("SELECT * FROM productos WHERE estado = 'PENDIENTE' ORDER BY creadoEn ASC")
     fun observarPendientes(): Flow<List<ProductoEntity>>
-
-    @Query("UPDATE productos SET estado = :estado WHERE id = :id")
-    suspend fun actualizarEstado(id: Long, estado: String)
 
     /** Descuenta stock solo si alcanza; devuelve las filas modificadas (0 = sin stock). */
     @Query("UPDATE productos SET stock = stock - :cantidad WHERE id = :id AND stock >= :cantidad")
@@ -138,6 +147,9 @@ interface CompraDao {
     @Query("SELECT * FROM compras WHERE id = :id")
     fun observarPorId(id: Long): Flow<CompraConItems?>
 
+    @Query("SELECT codigoVoucher FROM compras WHERE usuarioId = :usuarioId")
+    suspend fun obtenerCodigos(usuarioId: Long): List<String>
+
     @Query("SELECT * FROM compras WHERE codigoVoucher = :codigo LIMIT 1")
     suspend fun obtenerPorCodigo(codigo: String): CompraEntity?
 
@@ -162,11 +174,21 @@ interface CompraDao {
 
 @Dao
 interface PreguntaDao {
-    @Insert
-    suspend fun insertar(pregunta: PreguntaEntity): Long
+    @Upsert
+    suspend fun upsert(pregunta: PreguntaEntity)
 
-    @Insert
-    suspend fun insertarTodas(preguntas: List<PreguntaEntity>)
+    @Upsert
+    suspend fun upsertTodas(preguntas: List<PreguntaEntity>)
+
+    @Query("DELETE FROM preguntas")
+    suspend fun borrarTodas()
+
+    /** Reemplaza la copia local por las preguntas que el servidor le permite ver a esta cuenta. */
+    @Transaction
+    suspend fun reemplazarTodas(preguntas: List<PreguntaEntity>) {
+        borrarTodas()
+        upsertTodas(preguntas)
+    }
 
     /** Preguntas públicas (aprobadas) más las propias del usuario, aunque sigan en revisión. */
     @Query(
@@ -182,9 +204,6 @@ interface PreguntaDao {
     )
     suspend fun contarDeUsuario(productoId: Long, usuarioId: Long): Int
 
-    @Query("UPDATE preguntas SET respuesta = :respuesta WHERE id = :id")
-    suspend fun responder(id: Long, respuesta: String)
-
     @Query(
         """SELECT COUNT(*) FROM preguntas p INNER JOIN productos pr ON pr.id = p.productoId
            WHERE pr.proveedorId = :proveedorId AND p.estado = 'APROBADA' AND p.respuesta IS NULL"""
@@ -197,45 +216,65 @@ interface PreguntaDao {
            WHERE p.estado = 'PENDIENTE' ORDER BY p.fecha ASC"""
     )
     fun observarPendientes(): Flow<List<PreguntaPendiente>>
-
-    @Query("UPDATE preguntas SET estado = :estado WHERE id = :id")
-    suspend fun actualizarEstado(id: Long, estado: String)
 }
 
-/** Consulta base de tiendas: proveedores aprobados con ubicación, estrellas y ventas. */
+/**
+ * Consulta base de tiendas con sus estrellas y ventas. Las tiendas y calificaciones vienen de
+ * ms-usuarios; las ventas se calculan con las compras guardadas en este teléfono.
+ */
 private const val SQL_TIENDAS =
-    """SELECT u.id AS id,
-              COALESCE(u.nombreComercial, u.nombre) AS nombre,
-              COALESCE(u.direccion, '') AS direccion,
-              COALESCE(u.comuna, '') AS comuna,
-              u.latitud AS latitud,
-              u.longitud AS longitud,
-              (SELECT AVG(r.estrellas) FROM resenas r WHERE r.proveedorId = u.id) AS calificacion,
-              (SELECT COUNT(*) FROM resenas r WHERE r.proveedorId = u.id) AS numResenas,
-              (SELECT COUNT(DISTINCT ci.compraId) FROM compra_items ci WHERE ci.proveedorId = u.id) AS ventas,
-              (SELECT COALESCE(SUM(ci.co2Kg), 0.0) FROM compra_items ci WHERE ci.proveedorId = u.id) AS co2Kg
-       FROM usuarios u
-       WHERE u.rol = 'PROVEEDOR' AND u.aprobado = 1
-         AND u.latitud IS NOT NULL AND u.longitud IS NOT NULL"""
+    """SELECT t.*,
+              (SELECT AVG(r.estrellas) FROM resenas r WHERE r.proveedorId = t.id) AS calificacion,
+              (SELECT COUNT(*) FROM resenas r WHERE r.proveedorId = t.id) AS numResenas,
+              (SELECT COUNT(DISTINCT ci.compraId) FROM compra_items ci WHERE ci.proveedorId = t.id) AS ventas,
+              (SELECT COALESCE(SUM(ci.co2Kg), 0.0) FROM compra_items ci WHERE ci.proveedorId = t.id) AS co2Kg
+       FROM tiendas t"""
 
 @Dao
 interface TiendaDao {
     @Query(SQL_TIENDAS + " ORDER BY nombre")
     fun observarTiendas(): Flow<List<TiendaResumen>>
 
-    @Query(SQL_TIENDAS + " AND u.id = :id")
+    @Query(SQL_TIENDAS + " WHERE t.id = :id")
     fun observarTienda(id: Long): Flow<TiendaResumen?>
 
     @Query("SELECT estrellas, COUNT(*) AS cantidad FROM resenas WHERE proveedorId = :proveedorId GROUP BY estrellas")
     fun observarDistribucion(proveedorId: Long): Flow<List<ConteoEstrellas>>
 
-    @Query("SELECT * FROM resenas WHERE compraId = :compraId")
+    /** Mis calificaciones de una compra: se unen por el código del voucher. */
+    @Query(
+        """SELECT r.* FROM resenas r INNER JOIN compras c ON c.codigoVoucher = r.codigoVoucher
+           WHERE c.id = :compraId"""
+    )
     fun observarResenasDeCompra(compraId: Long): Flow<List<ResenaEntity>>
 
-    /** Una sola calificación por compra y tienda: si se vuelve a calificar, se reemplaza. */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun guardarResena(resena: ResenaEntity)
+    @Query("SELECT COUNT(*) FROM tiendas")
+    suspend fun contar(): Int
 
-    @Insert
-    suspend fun insertarResenas(resenas: List<ResenaEntity>)
+    @Upsert
+    suspend fun upsert(tienda: TiendaEntity)
+
+    @Upsert
+    suspend fun upsertTodas(tiendas: List<TiendaEntity>)
+
+    @Upsert
+    suspend fun upsertResena(resena: ResenaEntity)
+
+    @Upsert
+    suspend fun upsertResenas(resenas: List<ResenaEntity>)
+
+    @Query("DELETE FROM tiendas")
+    suspend fun borrarTiendas()
+
+    @Query("DELETE FROM resenas")
+    suspend fun borrarResenas()
+
+    /** Reemplaza las tiendas y sus calificaciones en una sola transacción. */
+    @Transaction
+    suspend fun reemplazarTodo(tiendas: List<TiendaEntity>, resenas: List<ResenaEntity>) {
+        borrarTiendas()
+        upsertTodas(tiendas)
+        borrarResenas()
+        upsertResenas(resenas)
+    }
 }

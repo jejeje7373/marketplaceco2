@@ -72,7 +72,7 @@ import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.formatoKg
 import cl.costostock.app.nativo.FotoHelper
 import cl.costostock.app.view.components.BotonPrincipal
-import cl.costostock.app.view.components.BuscadorDireccionGoogleMaps
+import cl.costostock.app.view.components.BuscadorDireccion
 import cl.costostock.app.view.components.CampoValidado
 import cl.costostock.app.view.components.Co2Chip
 import cl.costostock.app.view.components.CostoTopBar
@@ -255,10 +255,10 @@ fun PublicarProductoScreen(
 
             // ---------- Punto de retiro ----------
             Text("Punto de retiro", fontWeight = FontWeight.Bold)
-            BuscadorDireccionGoogleMaps(
+            BuscadorDireccion(
                 valorDireccion = estado.direccion.valor,
                 onDireccionChange = viewModel::onDireccionChange,
-                onComunaSeleccionada = viewModel::onComunaChange,
+                onSugerenciaElegida = viewModel::onSugerenciaElegida,
                 etiqueta = "Dirección"
             )
             SelectorValidado(estado.comuna, Catalogos.nombresComunas, viewModel::onComunaChange, "Comuna (V Región)", Icons.Filled.LocationCity)

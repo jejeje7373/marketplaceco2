@@ -18,6 +18,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")        // API REST
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")   // persistencia con JPA/Hibernate
     implementation("org.springframework.boot:spring-boot-starter-validation") // @Valid en los request
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server") // Spring Security + JWT
     runtimeOnly("com.h2database:h2")          // base de datos por defecto (archivo local)
     runtimeOnly("com.mysql:mysql-connector-j") // opcional: perfil "mysql"
 

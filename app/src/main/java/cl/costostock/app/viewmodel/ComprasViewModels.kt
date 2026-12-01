@@ -40,8 +40,7 @@ data class VoucherUiState(
 class VoucherViewModel(
     savedStateHandle: SavedStateHandle,
     private val compraRepository: CompraRepository,
-    private val tiendaRepository: TiendaRepository,
-    private val authRepository: AuthRepository
+    private val tiendaRepository: TiendaRepository
 ) : ViewModel() {
     private val compraId: Long = checkNotNull(savedStateHandle["compraId"])
     private val mensaje = MutableStateFlow<String?>(null)
@@ -88,12 +87,13 @@ class VoucherViewModel(
         }
     }
 
+    /** POST /api/resenas: ms-usuarios comprueba con ms-vouchers que la compra sea tuya y esté retirada. */
     fun calificar(proveedorId: Long, estrellas: Int) {
+        val codigo = uiState.value.compra?.codigoVoucher ?: return
         if (!Validators.calificacion(estrellas).esValido) return
         viewModelScope.launch {
-            val usuario = authRepository.usuarioActual.first() ?: return@launch
-            tiendaRepository.calificar(compraId, proveedorId, usuario.id, estrellas)
-            mensaje.value = "¡Gracias! Tu calificación ayuda a otros compradores"
+            mensaje.value = tiendaRepository.calificar(codigo, proveedorId, estrellas)
+                .fold({ "¡Gracias! Tu calificación ayuda a otros compradores" }, { it.message })
         }
     }
 
@@ -119,7 +119,7 @@ class ComprasViewModel(
 ) : ViewModel() {
 
     init {
-        // GET /api/vouchers?usuarioId= : actualiza el estado de los vouchers guardados en Room
+        // GET /api/vouchers: actualiza los vouchers guardados en Room
         viewModelScope.launch {
             authRepository.usuarioActual.first()?.let { compraRepository.sincronizarVouchers(it.id) }
         }

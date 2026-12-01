@@ -44,7 +44,6 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
@@ -96,7 +95,7 @@ fun MapaTiendasGoogle(
             modifier = Modifier.matchParentSize(),
             cameraPositionState = cameraPositionState,
             uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false),
-            properties = MapProperties(isMyLocationEnabled = false)
+            properties = propiedadesMapaRegion
         ) {
             // Marcadores de tiendas/proveedores en tu zona
             tiendas.forEach { item ->

@@ -16,11 +16,13 @@ import cl.costostock.app.data.local.entity.CompraItemEntity
 import cl.costostock.app.data.local.entity.PreguntaEntity
 import cl.costostock.app.data.local.entity.ProductoEntity
 import cl.costostock.app.data.local.entity.ResenaEntity
+import cl.costostock.app.data.local.entity.TiendaEntity
 import cl.costostock.app.data.local.entity.UsuarioEntity
 
 @Database(
     entities = [
         UsuarioEntity::class,
+        TiendaEntity::class,
         ProductoEntity::class,
         CarritoItemEntity::class,
         CompraEntity::class,
@@ -28,7 +30,7 @@ import cl.costostock.app.data.local.entity.UsuarioEntity
         PreguntaEntity::class,
         ResenaEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,8 +46,8 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun crear(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, NOMBRE_BD)
-                // Prototipo con datos de prueba: al cambiar el esquema se recrea la base
-                // y se vuelven a cargar los datos ficticios.
+                // Room es una copia local: al cambiar el esquema se recrea y se vuelve a descargar
+                // desde los microservicios. Solo se pierde el carrito.
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

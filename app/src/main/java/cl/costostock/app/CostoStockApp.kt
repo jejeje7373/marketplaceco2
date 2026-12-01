@@ -48,18 +48,19 @@ class AppContainer(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val database = AppDatabase.crear(context)
     private val session = SessionManager(context)
+    private val retrofit = RetrofitClient(session)
 
-    val authRepository = AuthRepository(database.usuarioDao(), session)
+    val authRepository = AuthRepository(database.usuarioDao(), session, retrofit.usuarios)
     // Repositorios que combinan Room (local) con Retrofit (microservicios y API externa)
     val productoRepository = ProductoRepository(
-        database.productoDao(), database.preguntaDao(), database.usuarioDao(), RetrofitClient.ofertas
+        database.productoDao(), database.preguntaDao(), retrofit.ofertas, retrofit.usuarios
     )
     val compraRepository = CompraRepository(
         database.carritoDao(), database.compraDao(), database.productoDao(),
-        RetrofitClient.vouchers, TransaccionRoom(database)
+        retrofit.vouchers, TransaccionRoom(database)
     )
-    val climaRepository = ClimaRepository(RetrofitClient.clima)
-    val tiendaRepository = TiendaRepository(database.tiendaDao())
+    val climaRepository = ClimaRepository(retrofit.clima)
+    val tiendaRepository = TiendaRepository(database.tiendaDao(), database.usuarioDao(), retrofit.usuarios)
     val ubicacionHelper = UbicacionHelper(context)
     val notificacionHelper = NotificacionHelper(context)
 

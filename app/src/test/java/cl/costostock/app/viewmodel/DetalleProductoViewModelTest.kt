@@ -44,6 +44,7 @@ class DetalleProductoViewModelTest {
         every { tiendaRepository.tienda(8) } returns flowOf(Datos.tienda())
         every { authRepository.usuarioActual } returns flowOf(Datos.comprador())
         coEvery { climaRepository.climaActual(any(), any()) } returns clima
+        coEvery { productoRepository.sincronizarPreguntas() } returns Result.success(Unit)
         return DetalleProductoViewModel(
             SavedStateHandle(mapOf("productoId" to 1L)),
             productoRepository, compraRepository, authRepository, tiendaRepository, climaRepository
@@ -125,12 +126,29 @@ class DetalleProductoViewModelTest {
         val vm = crear()
         observar(vm.uiState)
         coEvery { productoRepository.preguntasDeUsuario(1, 1) } returns 0
+        coEvery { productoRepository.preguntar(1, "¿Tiene azúcar añadida?") } returns Result.success(Unit)
 
         vm.onPreguntaChange("¿Tiene azúcar añadida?")
         vm.enviarPregunta()
 
-        coVerify { productoRepository.preguntar(1, any(), "¿Tiene azúcar añadida?") }
+        coVerify { productoRepository.sincronizarPreguntas() } // al abrir el producto
         assertTrue(vm.uiState.value.form.mensaje!!.contains("administrador"))
+        assertEquals("", vm.uiState.value.form.pregunta.valor)
+    }
+
+    @Test
+    fun si_la_pregunta_no_se_puede_enviar_se_conserva_el_texto() = runTest {
+        val vm = crear()
+        observar(vm.uiState)
+        coEvery { productoRepository.preguntasDeUsuario(1, 1) } returns 0
+        coEvery { productoRepository.preguntar(any(), any()) } returns Result.failure(Exception("No hay conexión"))
+
+        vm.onPreguntaChange("¿Tiene azúcar añadida?")
+        vm.enviarPregunta()
+
+        assertEquals("No hay conexión", vm.uiState.value.form.mensaje)
+        assertEquals("¿Tiene azúcar añadida?", vm.uiState.value.form.pregunta.valor)
+        assertEquals(false, vm.uiState.value.form.enviando)
     }
 
     @Test
@@ -143,7 +161,7 @@ class DetalleProductoViewModelTest {
         vm.enviarPregunta()
 
         assertTrue(vm.uiState.value.form.pregunta.error!!.contains("2 preguntas"))
-        coVerify(exactly = 0) { productoRepository.preguntar(any(), any(), any()) }
+        coVerify(exactly = 0) { productoRepository.preguntar(any(), any()) }
     }
 
     @Test
@@ -155,10 +173,16 @@ class DetalleProductoViewModelTest {
         vm.enviarRespuesta()                    // vacía: error de validación
         assertTrue(vm.uiState.value.form.respuesta.error != null)
 
+        coEvery { productoRepository.responder(5, "Sí, sin azúcar") } returnsMany listOf(
+            Result.failure(Exception("No hay conexión")), Result.success(Unit)
+        )
         vm.onRespuestaChange("Sí, sin azúcar")
         vm.enviarRespuesta()
+        assertEquals("No hay conexión", vm.uiState.value.form.mensaje)
+        assertEquals(5L, vm.uiState.value.form.respondiendoId) // sigue abierta para reintentar
 
-        coVerify { productoRepository.responder(5, "Sí, sin azúcar") }
+        vm.enviarRespuesta()
         assertEquals("Respuesta publicada", vm.uiState.value.form.mensaje)
+        assertNull(vm.uiState.value.form.respondiendoId)
     }
 }

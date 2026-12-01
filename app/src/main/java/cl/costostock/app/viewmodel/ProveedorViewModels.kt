@@ -8,12 +8,14 @@ import cl.costostock.app.data.repository.AuthRepository
 import cl.costostock.app.data.repository.CompraRepository
 import cl.costostock.app.data.repository.NuevaPublicacion
 import cl.costostock.app.data.repository.ProductoRepository
+import cl.costostock.app.data.repository.TiendaRepository
 import cl.costostock.app.domain.co2.Co2Calculator
 import cl.costostock.app.domain.validation.CampoForm
 import cl.costostock.app.domain.validation.ValidationResult
 import cl.costostock.app.domain.validation.Validators
 import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.Coordenada
+import cl.costostock.app.model.DireccionSugerida
 import cl.costostock.app.model.EstadoPublicacion
 import cl.costostock.app.model.PreguntaPorModerar
 import cl.costostock.app.model.Producto
@@ -24,7 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -72,8 +74,11 @@ class PanelProveedorViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PanelProveedorUiState())
 
     init {
-        // trae del microservicio las ofertas actualizadas (stock, estado) al abrir el panel
-        viewModelScope.launch { productoRepository.sincronizar() }
+        // al abrir el panel trae las ofertas (ms-ofertas) y las preguntas (ms-usuarios) actualizadas
+        viewModelScope.launch {
+            productoRepository.sincronizar()
+            productoRepository.sincronizarPreguntas()
+        }
     }
 
     /** PUT /api/ofertas/{id}: valida los campos con las mismas reglas del formulario de publicar. */
@@ -156,10 +161,17 @@ class PublicarProductoViewModel(
     private var tienda: Usuario? = null
 
     init {
+        // por si el administrador ya aprobó la tienda después de que inició sesión
+        viewModelScope.launch { authRepository.renovarSesion() }
         viewModelScope.launch {
-            val usuario = authRepository.usuarioActual.first()
-            tienda = usuario
-            _uiState.update { prellenarConTienda(it.copy(proveedorAprobado = usuario?.aprobado == true)) }
+            authRepository.usuarioActual.filterNotNull().collect { usuario ->
+                val primeraVez = tienda == null
+                tienda = usuario
+                _uiState.update {
+                    val estado = it.copy(proveedorAprobado = usuario.aprobado)
+                    if (primeraVez) prellenarConTienda(estado) else estado
+                }
+            }
         }
     }
 
@@ -180,9 +192,13 @@ class PublicarProductoViewModel(
     fun onCategoriaChange(v: String) = _uiState.update { it.copy(categoria = it.categoria.conValor(v) { c -> Validators.seleccion(c, "una categoría") }) }
     fun onComunaChange(v: String) = _uiState.update { it.copy(comuna = it.comuna.conValor(v, Validators::comunaRegion)) }
     fun onDireccionChange(v: String) = _uiState.update { it.copy(direccion = it.direccion.conValor(v, Validators::direccion)) }
+
+    /** Punto elegido en el mapa. Igual que con el GPS, debe estar dentro de la V Región. */
     fun setUbicacionMapa(coordenada: Coordenada, direccion: String, comuna: String) {
+        val enRegion = Validators.ubicacionEnRegion(coordenada)
         _uiState.update {
-            it.copy(
+            if (!enRegion.esValido) it.copy(mensaje = enRegion.error)
+            else it.copy(
                 ubicacionGps = coordenada,
                 direccion = it.direccion.conValor(direccion, Validators::direccion),
                 comuna = it.comuna.conValor(comuna, Validators::comunaRegion),
@@ -190,6 +206,16 @@ class PublicarProductoViewModel(
             )
         }
     }
+
+    /** Al elegir otra dirección se descarta el punto anterior, porque ya no corresponde. */
+    fun onSugerenciaElegida(sugerencia: DireccionSugerida) = _uiState.update {
+        it.copy(
+            ubicacionGps = null,
+            direccion = it.direccion.conValor(sugerencia.direccion, Validators::direccion),
+            comuna = it.comuna.conValor(sugerencia.comuna, Validators::comunaRegion)
+        )
+    }
+
     fun onStockChange(v: String) = _uiState.update { it.copy(stock = it.stock.conValor(v.filter(Char::isDigit), Validators::stock)) }
     fun onVigenciaChange(v: String) = _uiState.update { it.copy(vigenciaHoras = it.vigenciaHoras.conValor(v.filter(Char::isDigit), Validators::vigenciaHoras)) }
 
@@ -266,11 +292,9 @@ class PublicarProductoViewModel(
         }
         _uiState.value = v.copy(publicando = true)
         viewModelScope.launch {
-            val usuario = authRepository.usuarioActual.first() ?: return@launch
-            // si no se usó el GPS, se usa el centro de la comuna como referencia
+            // si no se usó el GPS ni el mapa, se usa el centro de la comuna como referencia
             val coordenada = v.ubicacionGps ?: Catalogos.comunas.getValue(v.comuna.valor)
             val resultado = productoRepository.publicar(
-                usuario,
                 NuevaPublicacion(
                     nombre = v.nombre.valor,
                     descripcion = v.descripcion.valor,
@@ -304,31 +328,42 @@ data class AdminUiState(
 )
 
 /** El administrador valida proveedores, aprueba publicaciones y modera las preguntas. */
-class AdminViewModel(private val productoRepository: ProductoRepository) : ViewModel() {
+class AdminViewModel(
+    private val productoRepository: ProductoRepository,
+    private val tiendaRepository: TiendaRepository
+) : ViewModel() {
 
     private val mensaje = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<AdminUiState> = combine(
         productoRepository.pendientes,
-        productoRepository.proveedoresPendientes,
+        tiendaRepository.proveedoresPendientes,
         productoRepository.preguntasPendientes,
         mensaje
     ) { publicaciones, proveedores, preguntas, m -> AdminUiState(false, publicaciones, proveedores, preguntas, m) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdminUiState())
 
+    init {
+        // ofertas pendientes (ms-ofertas), y tiendas y preguntas pendientes (ms-usuarios)
+        viewModelScope.launch {
+            val resultados = listOf(
+                productoRepository.sincronizar(),
+                tiendaRepository.sincronizarPendientes(),
+                productoRepository.sincronizarPreguntas()
+            )
+            mensaje.value = resultados.firstOrNull { it.isFailure }?.exceptionOrNull()?.message
+        }
+    }
+
+    /** PATCH /api/preguntas/{id}/estado */
     fun aprobarPregunta(p: PreguntaPorModerar) = viewModelScope.launch {
-        productoRepository.aprobarPregunta(p.pregunta.id)
-        mensaje.value = "Pregunta publicada en \"${p.nombreProducto}\""
+        mensaje.value = productoRepository.moderarPregunta(p.pregunta.id, EstadoPublicacion.APROBADA)
+            .fold({ "Pregunta publicada en \"${p.nombreProducto}\"" }, { it.message })
     }
 
     fun rechazarPregunta(p: PreguntaPorModerar) = viewModelScope.launch {
-        productoRepository.rechazarPregunta(p.pregunta.id)
-        mensaje.value = "Pregunta rechazada: no se mostrará en la publicación"
-    }
-
-    init {
-        // las publicaciones pendientes vienen del microservicio ms-ofertas
-        viewModelScope.launch { productoRepository.sincronizar() }
+        mensaje.value = productoRepository.moderarPregunta(p.pregunta.id, EstadoPublicacion.RECHAZADA)
+            .fold({ "Pregunta rechazada: no se mostrará en la publicación" }, { it.message })
     }
 
     /** PATCH /api/ofertas/{id}/estado */
@@ -342,14 +377,16 @@ class AdminViewModel(private val productoRepository: ProductoRepository) : ViewM
             .fold({ "Publicación rechazada" }, { it.message })
     }
 
+    /** PATCH /api/usuarios/{id}/aprobar */
     fun aprobarProveedor(u: Usuario) = viewModelScope.launch {
-        productoRepository.aprobarProveedor(u.id)
-        mensaje.value = "${u.nombreComercial ?: u.nombre} puede publicar ofertas"
+        mensaje.value = tiendaRepository.aprobarProveedor(u.id)
+            .fold({ "${u.nombreComercial ?: u.nombre} puede publicar ofertas" }, { it.message })
     }
 
+    /** DELETE /api/usuarios/{id} */
     fun rechazarProveedor(u: Usuario) = viewModelScope.launch {
-        productoRepository.rechazarProveedor(u.id)
-        mensaje.value = "Solicitud de proveedor rechazada"
+        mensaje.value = tiendaRepository.rechazarProveedor(u.id)
+            .fold({ "Solicitud de proveedor rechazada" }, { it.message })
     }
 
     fun mensajeMostrado() {

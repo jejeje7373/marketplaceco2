@@ -50,7 +50,8 @@ class ErroresRemotosTest {
         assertEquals("categoria:Alimentos", entidad.imagen) // sin imagen usa la ilustración de la categoría
 
         val request = Datos.producto().aRequest()
-        assertEquals("APROBADA", request.estado)
+        assertEquals("Pan de molde integral", request.nombre)
+        assertEquals(2.5, request.co2PorUnidadKg, 0.0)
 
         val compra = Datos.voucherDto().aEntidad("4242")
         assertEquals("CS-ABCD-0001", compra.codigoVoucher)

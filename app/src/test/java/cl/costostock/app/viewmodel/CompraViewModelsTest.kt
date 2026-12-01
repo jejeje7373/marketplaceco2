@@ -137,7 +137,7 @@ class CompraViewModelsTest {
         every { compraRepository.compra(1) } returns flowOf(Datos.compra(estado))
         every { tiendaRepository.tiendas } returns flowOf(listOf(Datos.tienda()))
         every { tiendaRepository.calificacionesDeCompra(1) } returns flowOf(emptyMap())
-        return VoucherViewModel(SavedStateHandle(mapOf("compraId" to 1L)), compraRepository, tiendaRepository, authRepository)
+        return VoucherViewModel(SavedStateHandle(mapOf("compraId" to 1L)), compraRepository, tiendaRepository)
     }
 
     @Test
@@ -184,11 +184,16 @@ class CompraViewModelsTest {
         val vm = voucher()
         observar(vm.uiState)
 
+        coEvery { tiendaRepository.calificar("CS-ABCD-0001", 8, 5) } returns Result.success(Unit)
+        coEvery { tiendaRepository.calificar("CS-ABCD-0001", 8, 3) } returns Result.failure(Exception("No hay conexión"))
+
         vm.calificar(8, 0)   // inválida: se ignora
         vm.calificar(8, 5)
-
-        coVerify(exactly = 1) { tiendaRepository.calificar(1, 8, 1, any()) }
+        coVerify(exactly = 1) { tiendaRepository.calificar(any(), any(), any()) }
         assertTrue(vm.uiState.value.mensaje!!.contains("Gracias"))
+
+        vm.calificar(8, 3)
+        assertEquals("No hay conexión", vm.uiState.value.mensaje)
     }
 
     // ---------- Historial ----------

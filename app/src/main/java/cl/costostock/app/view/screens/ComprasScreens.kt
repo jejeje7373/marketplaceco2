@@ -266,6 +266,10 @@ private fun CalificarTiendas(estado: VoucherUiState, onCalificar: (Long, Int) ->
                 Icon(Icons.Filled.Star, null, tint = ColorEstrella)
                 Text(" Califica tu experiencia", fontWeight = FontWeight.Bold)
             }
+            if (estado.puedeModificarse) {
+                Text("Podrás calificar cuando confirmes el retiro.", fontSize = 13.sp, color = TextSecondary)
+                return@Column
+            }
             estado.tiendasDeLaCompra.forEach { proveedorId ->
                 val nombre = estado.nombresTiendas[proveedorId] ?: "Tienda"
                 val estrellas = estado.calificaciones[proveedorId] ?: 0
@@ -341,7 +345,7 @@ fun MisComprasScreen(
                     GraficoCircular(
                         titulo = "Resumen de Impacto Ambiental",
                         secciones = listOf(
-                            SeccionGrafico("CO₂ evitado", estado.co2Total.toFloat().coerceAtLeast(0.1f), EcoGreen, Icons.Filled.Eco, "kg"),
+                            SeccionGrafico("CO₂ evitado", estado.co2Total.toFloat(), EcoGreen, Icons.Filled.Eco, "kg"),
                             SeccionGrafico("Km en auto equivalentes", Co2Calculator.kmEnAutoEquivalentes(estado.co2Total).toFloat(), Color(0xFF2196F3), Icons.Filled.DirectionsCar, "km"),
                             SeccionGrafico("Productos rescatados", estado.unidades.toFloat(), PrimaryOrange, Icons.Filled.ShoppingBag, "unidades"),
                             SeccionGrafico("Días de un árbol equivalentes", Co2Calculator.diasDeArbolEquivalentes(estado.co2Total).toFloat(), Color(0xFF009688), Icons.Filled.Forest, "días")

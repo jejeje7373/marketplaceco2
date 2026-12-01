@@ -2,6 +2,7 @@ package cl.costostock.vouchers.client;
 
 import cl.costostock.vouchers.exception.ReglaNegocioException;
 import cl.costostock.vouchers.exception.ServicioNoDisponibleException;
+import cl.costostock.vouchers.seguridad.TokenInterno;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -15,17 +16,20 @@ import org.springframework.web.client.RestClientException;
 /**
  * Comunicación entre microservicios: ms-vouchers llama por HTTP a ms-ofertas
  * para leer el precio real de cada oferta y para descontar o reponer su stock.
+ * Leer es público; para cambiar el stock se envía un token interno con el rol SERVICIO.
  */
 @Component
 public class OfertasClient {
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
+    private final TokenInterno tokenInterno;
 
-    public OfertasClient(RestClient.Builder builder, ObjectMapper objectMapper,
+    public OfertasClient(RestClient.Builder builder, ObjectMapper objectMapper, TokenInterno tokenInterno,
                          @Value("${ofertas.url}") String ofertasUrl) {
         this.restClient = builder.baseUrl(ofertasUrl).build();
         this.objectMapper = objectMapper;
+        this.tokenInterno = tokenInterno;
     }
 
     /** GET /api/ofertas/{id} */
@@ -40,6 +44,7 @@ public class OfertasClient {
     public void descontarStock(Long ofertaId, int cantidad) {
         llamar(() -> restClient.patch()
                 .uri("/api/ofertas/{id}/stock/descontar", ofertaId)
+                .headers(h -> h.setBearerAuth(tokenInterno.crear()))
                 .body(Map.of("cantidad", cantidad))
                 .retrieve()
                 .toBodilessEntity());
@@ -52,6 +57,7 @@ public class OfertasClient {
                 .toList();
         llamar(() -> restClient.patch()
                 .uri("/api/ofertas/stock/reponer")
+                .headers(h -> h.setBearerAuth(tokenInterno.crear()))
                 .body(Map.of("items", items))
                 .retrieve()
                 .toBodilessEntity());
@@ -61,6 +67,9 @@ public class OfertasClient {
     private <T> T llamar(java.util.function.Supplier<T> peticion) {
         try {
             return peticion.get();
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
+            // ms-ofertas rechazó el token interno: revisar que jwt.secreto sea igual en ambos
+            throw new ServicioNoDisponibleException("El servicio de ofertas rechazó la conexión interna");
         } catch (HttpClientErrorException e) {
             // 404 o 409 de ms-ofertas: se reenvía su mensaje (por ejemplo "Solo quedan 2 unidades")
             throw new ReglaNegocioException(mensajeDe(e));

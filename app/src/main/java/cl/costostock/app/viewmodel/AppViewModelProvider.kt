@@ -42,10 +42,7 @@ object AppViewModelProvider {
             CheckoutViewModel(container().compraRepository, container().authRepository, container().notificacionHelper, container().ubicacionHelper)
         }
         initializer {
-            VoucherViewModel(
-                createSavedStateHandle(), container().compraRepository,
-                container().tiendaRepository, container().authRepository
-            )
+            VoucherViewModel(createSavedStateHandle(), container().compraRepository, container().tiendaRepository)
         }
         initializer { ComprasViewModel(container().compraRepository, container().authRepository) }
         initializer {
@@ -54,7 +51,7 @@ object AppViewModelProvider {
         initializer {
             PublicarProductoViewModel(container().productoRepository, container().authRepository, container().ubicacionHelper)
         }
-        initializer { AdminViewModel(container().productoRepository) }
+        initializer { AdminViewModel(container().productoRepository, container().tiendaRepository) }
     }
 }
 

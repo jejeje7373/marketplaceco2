@@ -27,10 +27,11 @@ data class OfertaDto(
     val creadoEn: Long
 )
 
-/** Cuerpo de POST /api/ofertas (publicar) y PUT /api/ofertas/{id} (editar). */
+/**
+ * Cuerpo de POST /api/ofertas (publicar) y PUT /api/ofertas/{id} (editar).
+ * No lleva el proveedor ni el estado: el servidor obtiene la tienda del token.
+ */
 data class OfertaRequestDto(
-    val proveedorId: Long,
-    val nombreProveedor: String,
     val nombre: String,
     val descripcion: String,
     val categoria: String,
@@ -43,8 +44,7 @@ data class OfertaRequestDto(
     val latitud: Double,
     val longitud: Double,
     val imagen: String,
-    val co2PorUnidadKg: Double,
-    val estado: String? = null
+    val co2PorUnidadKg: Double
 )
 
 /** Cuerpo de PATCH /api/ofertas/{id}/estado. */

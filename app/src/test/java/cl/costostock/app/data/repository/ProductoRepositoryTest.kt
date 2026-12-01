@@ -2,14 +2,15 @@ package cl.costostock.app.data.repository
 
 import cl.costostock.app.data.local.dao.PreguntaDao
 import cl.costostock.app.data.local.dao.ProductoDao
-import cl.costostock.app.data.local.dao.UsuarioDao
-import cl.costostock.app.data.local.entity.PreguntaEntity
 import cl.costostock.app.data.remote.api.OfertasApiService
+import cl.costostock.app.data.remote.api.UsuariosApiService
 import cl.costostock.app.data.remote.dto.CambioEstadoOfertaDto
+import cl.costostock.app.data.remote.dto.CambioEstadoPreguntaDto
 import cl.costostock.app.data.remote.dto.OfertaDto
 import cl.costostock.app.data.remote.dto.OfertaRequestDto
+import cl.costostock.app.data.remote.dto.PreguntarDto
+import cl.costostock.app.data.remote.dto.ResponderDto
 import cl.costostock.app.model.EstadoPublicacion
-import cl.costostock.app.model.Rol
 import cl.costostock.app.testutil.Datos
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -37,8 +38,8 @@ class ProductoRepositoryTest {
 
     private val productoDao = mockk<ProductoDao>(relaxed = true)
     private val preguntaDao = mockk<PreguntaDao>(relaxed = true)
-    private val usuarioDao = mockk<UsuarioDao>(relaxed = true)
     private val api = mockk<OfertasApiService>()
+    private val usuariosApi = mockk<UsuariosApiService>()
     private lateinit var repo: ProductoRepository
 
     private fun error(codigo: Int, mensaje: String) = HttpException(
@@ -49,9 +50,8 @@ class ProductoRepositoryTest {
     fun preparar() {
         every { productoDao.observarAprobados() } returns flowOf(listOf(Datos.productoEntity()))
         every { productoDao.observarPendientes() } returns flowOf(listOf(Datos.productoEntity(id = 9, estado = "PENDIENTE")))
-        every { usuarioDao.observarProveedoresPendientes() } returns flowOf(listOf(Datos.usuarioEntity(15, Rol.PROVEEDOR)))
         every { preguntaDao.observarPendientes() } returns flowOf(emptyList())
-        repo = ProductoRepository(productoDao, preguntaDao, usuarioDao, api)
+        repo = ProductoRepository(productoDao, preguntaDao, api, usuariosApi)
     }
 
     @Test
@@ -86,12 +86,11 @@ class ProductoRepositoryTest {
             "Av. Libertad 1150", "Viña del Mar", -33.01, -71.55, "categoria:Alimentos"
         )
 
-        val resultado = repo.publicar(Datos.proveedor(), datos)
+        val resultado = repo.publicar(datos)
 
         assertEquals(22L, resultado.getOrNull())
-        assertEquals("Almacén Central", enviado.captured.nombreProveedor)
+        assertEquals("Pan de molde", enviado.captured.nombre)
         assertEquals(2.5, enviado.captured.co2PorUnidadKg, 0.001)        // factor de la categoría Alimentos
-        assertEquals("APROBADA", enviado.captured.estado)
         assertTrue(enviado.captured.vigenciaHasta > System.currentTimeMillis() + 23 * Datos.HORA)
         coVerify { productoDao.upsert(match { it.id == 22L }) }
     }
@@ -100,7 +99,7 @@ class ProductoRepositoryTest {
     fun publicar_muestra_el_mensaje_de_error_del_microservicio() = runTest {
         coEvery { api.crear(any()) } throws error(409, "El precio de oferta debe ser menor al precio original")
 
-        val resultado = repo.publicar(Datos.proveedor(), NuevaPublicacion(
+        val resultado = repo.publicar(NuevaPublicacion(
             "Pan", "Descripción larga", "Alimentos", 100, 200, 1, 1, "Calle 1", "Viña del Mar", -33.0, -71.5, "x"
         ))
 
@@ -152,36 +151,48 @@ class ProductoRepositoryTest {
     fun los_flujos_convierten_entidades_de_room_a_modelos() = runTest {
         assertEquals("Pan de molde integral", repo.aprobados.first().single().nombre)
         assertEquals(EstadoPublicacion.PENDIENTE, repo.pendientes.first().single().estado)
-        assertEquals(Rol.PROVEEDOR, repo.proveedoresPendientes.first().single().rol)
+    }
+
+    // ---------- Preguntas (ms-usuarios) ----------
+
+    @Test
+    fun sincronizar_preguntas_reemplaza_la_copia_local() = runTest {
+        coEvery { usuariosApi.preguntas() } returns listOf(Datos.preguntaDto(5), Datos.preguntaDto(6, "APROBADA"))
+
+        assertTrue(repo.sincronizarPreguntas().isSuccess)
+        coVerify { preguntaDao.reemplazarTodas(match { it.size == 2 && it[0].productoId == 1L }) }
     }
 
     @Test
-    fun una_pregunta_nueva_queda_pendiente_de_moderacion() = runTest {
-        val guardada = slot<PreguntaEntity>()
-        coEvery { preguntaDao.insertar(capture(guardada)) } returns 1
+    fun preguntar_envia_el_texto_y_guarda_la_pregunta_pendiente() = runTest {
+        coEvery { usuariosApi.preguntar(PreguntarDto(1, "¿Tiene azúcar?")) } returns Datos.preguntaDto()
+        coEvery { preguntaDao.contarDeUsuario(1, 1) } returns 1
 
-        repo.preguntar(1, Datos.comprador(), "  ¿Tiene azúcar?  ")
+        assertTrue(repo.preguntar(1, "  ¿Tiene azúcar?  ").isSuccess)
 
-        assertEquals("PENDIENTE", guardada.captured.estado)
-        assertEquals("Camila", guardada.captured.nombreUsuario) // solo el primer nombre
-        assertEquals("¿Tiene azúcar?", guardada.captured.texto)
+        coVerify { preguntaDao.upsert(match { it.id == 5L && it.estado == "PENDIENTE" }) }
+        assertEquals(1, repo.preguntasDeUsuario(1, 1))
     }
 
     @Test
-    fun moderacion_y_respuestas_llaman_al_dao() = runTest {
-        coEvery { preguntaDao.contarDeUsuario(1, 1) } returns 2
+    fun si_el_servidor_rechaza_la_pregunta_no_se_guarda() = runTest {
+        coEvery { usuariosApi.preguntar(any()) } throws error(409, "Ya hiciste las 2 preguntas permitidas")
 
-        repo.aprobarPregunta(5)
-        repo.rechazarPregunta(6)
-        repo.responder(5, " Sí ")
-        repo.aprobarProveedor(15)
-        repo.rechazarProveedor(16)
+        assertEquals("Ya hiciste las 2 preguntas permitidas", repo.preguntar(1, "¿Otra?").exceptionOrNull()?.message)
+        coVerify(exactly = 0) { preguntaDao.upsert(any()) }
+    }
 
-        assertEquals(2, repo.preguntasDeUsuario(1, 1))
-        coVerify { preguntaDao.actualizarEstado(5, "APROBADA") }
-        coVerify { preguntaDao.actualizarEstado(6, "RECHAZADA") }
-        coVerify { preguntaDao.responder(5, "Sí") }
-        coVerify { usuarioDao.actualizarAprobacion(15, true) }
-        coVerify { usuarioDao.eliminar(16) }
+    @Test
+    fun moderar_y_responder_guardan_lo_que_responde_el_servidor() = runTest {
+        coEvery { usuariosApi.moderarPregunta(5, CambioEstadoPreguntaDto("APROBADA")) } returns
+            Datos.preguntaDto(estado = "APROBADA")
+        coEvery { usuariosApi.responder(5, ResponderDto("Sí")) } returns
+            Datos.preguntaDto(estado = "APROBADA", respuesta = "Sí")
+
+        assertTrue(repo.moderarPregunta(5, EstadoPublicacion.APROBADA).isSuccess)
+        coVerify { preguntaDao.upsert(match { it.estado == "APROBADA" && it.respuesta == null }) }
+
+        assertTrue(repo.responder(5, " Sí ").isSuccess)
+        coVerify { preguntaDao.upsert(match { it.respuesta == "Sí" }) }
     }
 }

@@ -175,9 +175,9 @@ fun PanelProveedorScreen(
                     titulo = "Rendimiento Comercial y Ecológico",
                     secciones = listOf(
                         SeccionGrafico("Unidades vendidas", estado.metricas.unidades.toFloat(), PrimaryOrange, Icons.Filled.ShoppingBag, "unidades"),
-                        SeccionGrafico("Ingresos ($)", estado.metricas.ingresos.toFloat(), PrimaryOrange, Icons.Filled.AttachMoney, "$"),
-                        SeccionGrafico("CO₂ evitado", estado.metricas.co2Kg.toFloat().coerceAtLeast(0.1f), EcoGreen, Icons.Filled.Eco, "kg"),
-                        SeccionGrafico("Ofertas activas", estado.activos.toFloat(), SuccessGreen, Icons.Filled.Inventory, "ofertas")
+                        SeccionGrafico("Ingresos ($)", estado.metricas.ingresos.toFloat(), Color(0xFF2196F3), Icons.Filled.AttachMoney, "$"),
+                        SeccionGrafico("CO₂ evitado", estado.metricas.co2Kg.toFloat(), EcoGreen, Icons.Filled.Eco, "kg"),
+                        SeccionGrafico("Ofertas activas", estado.activos.toFloat(), Color(0xFF7E57C2), Icons.Filled.Inventory, "ofertas")
                     )
                 )
                 Spacer(Modifier.height(12.dp))

@@ -67,7 +67,7 @@ import cl.costostock.app.model.Catalogos
 import cl.costostock.app.model.Rol
 import cl.costostock.app.model.Usuario
 import cl.costostock.app.view.components.BotonPrincipal
-import cl.costostock.app.view.components.BuscadorDireccionGoogleMaps
+import cl.costostock.app.view.components.BuscadorDireccion
 import cl.costostock.app.view.components.CampoValidado
 import cl.costostock.app.view.components.SelectorValidado
 import cl.costostock.app.view.components.CostoTopBar
@@ -145,10 +145,10 @@ fun RegistroScreen(
                         estado.rut, viewModel::onRutChange, "RUT de la empresa", Icons.Filled.Badge,
                         ayuda = "Ej: 76.123.456-0", maxLength = 12
                     )
-                    BuscadorDireccionGoogleMaps(
+                    BuscadorDireccion(
                         valorDireccion = estado.direccionTienda.valor,
                         onDireccionChange = viewModel::onDireccionTiendaChange,
-                        onComunaSeleccionada = viewModel::onComunaTiendaChange,
+                        onSugerenciaElegida = viewModel::onSugerenciaElegida,
                         etiqueta = "Dirección de la tienda"
                     )
 
@@ -166,13 +166,17 @@ fun RegistroScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("Señalar ubicación exacta en el mapa", color = PrimaryOrange)
                     }
+                    Text(
+                        estado.ubicacionTienda?.let { "📍 Punto exacto: %.5f, %.5f".format(it.latitud, it.longitud) }
+                            ?: "Si no eliges un punto, se usará el centro de la comuna.",
+                        fontSize = 12.sp,
+                        color = if (estado.ubicacionTienda != null) SuccessGreen else TextSecondary
+                    )
 
                     if (mostrarMapaRegistro) {
                         cl.costostock.app.view.components.MapaSelectorDialog(
-                            ubicacionInicial = null,
-                            onUbicacionSeleccionada = { _, dir, com ->
-                                viewModel.setUbicacionMapa(dir, com)
-                            },
+                            ubicacionInicial = estado.ubicacionTienda,
+                            onUbicacionSeleccionada = viewModel::setUbicacionMapa,
                             onCerrar = { mostrarMapaRegistro = false }
                         )
                     }

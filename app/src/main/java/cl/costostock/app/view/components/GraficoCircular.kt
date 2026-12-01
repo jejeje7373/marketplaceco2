@@ -43,6 +43,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cl.costostock.app.model.formatoKg
+import cl.costostock.app.model.formatoPrecio
 import cl.costostock.app.view.theme.TextSecondary
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -53,7 +55,15 @@ data class SeccionGrafico(
     val color: Color,
     val icono: ImageVector? = null,
     val unidad: String = ""
-)
+) {
+    /** Muestra el valor con el formato de su unidad: $12.990, 4,5 kg o 3 unidades. */
+    val valorConUnidad: String
+        get() = when (unidad) {
+            "$" -> valor.toInt().formatoPrecio()
+            "kg" -> valor.toDouble().formatoKg()
+            else -> "${valor.toInt()} $unidad".trim()
+        }
+}
 
 /** Gráfico circular interactivo estilo Nivo Pie / Donut Chart. Al tocar un sector del gráfico, muestra únicamente la tarjeta de detalle de esa métrica. */
 @Composable
@@ -62,7 +72,9 @@ fun GraficoCircular(
     secciones: List<SeccionGrafico>,
     modifier: Modifier = Modifier
 ) {
-    val total = secciones.sumOf { it.valor.toDouble() }.toFloat().let { if (it == 0f) 1f else it }
+    // Cada dato tiene otra unidad ($, kg, unidades...), así que no se pueden sumar ni comparar:
+    // todas las secciones miden lo mismo y el valor se ve al tocarlas.
+    val anguloSeccion = 360f / secciones.size.coerceAtLeast(1)
     val animacionProgreso = remember { Animatable(0f) }
     var seccionSeleccionada by remember { mutableStateOf<SeccionGrafico?>(null) }
 
@@ -104,14 +116,8 @@ fun GraficoCircular(
                                 if (distance in innerRadius..outerRadius) {
                                     var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
                                     angle = (angle + 90f + 360f) % 360f
-                                    var currentAngle = 0f
-                                    for (seccion in secciones) {
-                                        val sweep = (seccion.valor / total) * 360f
-                                        if (angle in currentAngle..(currentAngle + sweep)) {
-                                            seccionSeleccionada = if (seccionSeleccionada == seccion) null else seccion
-                                            break
-                                        }
-                                        currentAngle += sweep
+                                    secciones.getOrNull((angle / anguloSeccion).toInt())?.let { seccion ->
+                                        seccionSeleccionada = if (seccionSeleccionada == seccion) null else seccion
                                     }
                                 }
                             }
@@ -119,7 +125,7 @@ fun GraficoCircular(
                 ) {
                     var anguloInicio = -90f
                     secciones.forEach { seccion ->
-                        val anguloBarrido = (seccion.valor / total) * 360f * animacionProgreso.value
+                        val anguloBarrido = anguloSeccion * animacionProgreso.value
                         val esSeleccionada = seccion == seccionSeleccionada
                         drawArc(
                             color = seccion.color,
@@ -131,25 +137,23 @@ fun GraficoCircular(
                                 cap = StrokeCap.Butt
                             )
                         )
-                        anguloInicio += (seccion.valor / total) * 360f
+                        anguloInicio += anguloSeccion
                     }
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.clickable { seccionSeleccionada = null }
                 ) {
-                    Text(
-                        seccionSeleccionada?.etiqueta ?: "Total",
-                        fontSize = 11.sp,
-                        color = TextSecondary,
-                        maxLines = 1
-                    )
-                    Text(
-                        "${seccionSeleccionada?.valor?.toInt() ?: secciones.sumOf { it.valor.toDouble() }.toInt()}",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = seccionSeleccionada?.color ?: Color.Black
-                    )
+                    // el nombre no va aquí porque los más largos no caben: está en la leyenda y en la tarjeta
+                    val seleccion = seccionSeleccionada
+                    if (seleccion == null) {
+                        Text("Toca un color", fontSize = 12.sp, color = TextSecondary)
+                    } else {
+                        Text(
+                            seleccion.valorConUnidad,
+                            fontWeight = FontWeight.Bold, fontSize = 18.sp, color = seleccion.color
+                        )
+                    }
                 }
             }
 
@@ -189,7 +193,6 @@ fun GraficoCircular(
                 exit = fadeOut()
             ) {
                 seccionSeleccionada?.let { sel ->
-                    val porcentaje = if (total > 0f) (sel.valor / total) * 100f else 0f
                     Card(
                         colors = CardDefaults.cardColors(containerColor = sel.color.copy(alpha = 0.08f)),
                         shape = RoundedCornerShape(16.dp),
@@ -205,7 +208,7 @@ fun GraficoCircular(
                                 Icon(sel.icono, contentDescription = null, tint = sel.color, modifier = Modifier.size(24.dp))
                             }
                             Text(
-                                "${sel.valor.toInt()} ${sel.unidad}".trim(),
+                                sel.valorConUnidad,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp,
                                 color = sel.color
@@ -215,11 +218,6 @@ fun GraficoCircular(
                                 fontSize = 13.sp,
                                 color = TextSecondary,
                                 fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                "Representa el ${porcentaje.toInt()}% del total general.",
-                                fontSize = 11.sp,
-                                color = TextSecondary
                             )
                         }
                     }

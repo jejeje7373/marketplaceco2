@@ -32,6 +32,7 @@ class HomeViewModelTest {
 
     private fun crear(
         sincronizacion: Result<Int> = Result.success(2),
+        sincronizacionTiendas: Result<Unit> = Result.success(Unit),
         ubicacion: Coordenada? = Datos.VALPARAISO
     ): HomeViewModel {
         every { productoRepository.aprobados } returns flowOf(
@@ -39,6 +40,7 @@ class HomeViewModelTest {
         )
         coEvery { productoRepository.sincronizar() } returns sincronizacion
         every { tiendaRepository.tiendas } returns flowOf(listOf(Datos.tienda()))
+        coEvery { tiendaRepository.sincronizar() } returns sincronizacionTiendas
         every { gps.ultimaUbicacion } returns ubicacion
         return HomeViewModel(productoRepository, tiendaRepository, gps)
     }
@@ -49,6 +51,8 @@ class HomeViewModelTest {
         observar(vm.uiState)
 
         coVerify { productoRepository.sincronizar() }
+        coVerify { tiendaRepository.sincronizar() }
+        assertNull(vm.uiState.value.mensaje)
         assertEquals(2, vm.uiState.value.productos.size)
         assertEquals(2, vm.uiState.value.tiendas.single().ofertasActivas)
         assertFalse(vm.uiState.value.sinConexion)
@@ -65,6 +69,15 @@ class HomeViewModelTest {
 
         vm.mensajeMostrado()
         assertNull(vm.uiState.value.mensaje)
+    }
+
+    @Test
+    fun si_solo_falla_ms_usuarios_avisa_por_las_tiendas_pero_no_dice_que_las_ofertas_estan_sin_conexion() = runTest {
+        val vm = crear(sincronizacionTiendas = Result.failure(Exception("sin red")))
+        observar(vm.uiState)
+
+        assertFalse(vm.uiState.value.sinConexion)
+        assertTrue(vm.uiState.value.mensaje!!.contains("tiendas"))
     }
 
     @Test

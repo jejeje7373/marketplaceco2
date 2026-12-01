@@ -38,18 +38,22 @@ object Catalogos {
 
     val nombresComunas: List<String> get() = comunas.keys.toList()
 
+    /** Direcciones ficticias para autocompletar. Todas llevan numeración para pasar la validación. */
     val direccionesSugeridas = listOf(
-        "Av. Libertad 1150, Viña del Mar",
-        "Av. Valparaíso 650, Villa Alemana",
-        "Av. Pedro Montt 2010, Valparaíso",
-        "Blanco 1131, Valparaíso",
-        "Av. Los Carrera 880, Quilpué",
-        "Av. Borgoño 21300, Concón",
-        "O'Higgins 220, Quillota",
-        "Av. Urmeneta 400, Limache",
-        "Esmeralda 900, Quillota",
-        "San Martín 400, Viña del Mar"
+        DireccionSugerida("Av. Libertad 1150", "Viña del Mar"),
+        DireccionSugerida("Av. Libertad 500", "Viña del Mar"),
+        DireccionSugerida("San Martín 400", "Viña del Mar"),
+        DireccionSugerida("Av. Pedro Montt 2010", "Valparaíso"),
+        DireccionSugerida("Blanco 1131", "Valparaíso"),
+        DireccionSugerida("Av. Los Carrera 880", "Quilpué"),
+        DireccionSugerida("Av. Borgoño 21300", "Concón"),
+        DireccionSugerida("Av. Valparaíso 650", "Villa Alemana"),
+        DireccionSugerida("O'Higgins 220", "Quillota"),
+        DireccionSugerida("Av. Urmeneta 400", "Limache")
     )
 
     fun esComunaDeLaRegion(comuna: String): Boolean = comuna in comunas
 }
+
+/** Dirección con su numeración y la comuna a la que pertenece. */
+data class DireccionSugerida(val direccion: String, val comuna: String)

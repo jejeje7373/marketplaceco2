@@ -136,7 +136,7 @@ class CompraRepositoryTest {
 
     @Test
     fun sincronizar_agrega_vouchers_nuevos_y_actualiza_estados() = runTest {
-        coEvery { api.listarDeUsuario(1) } returns listOf(
+        coEvery { api.listar() } returns listOf(
             Datos.voucherDto("CS-NUEV-0001"),
             Datos.voucherDto("CS-ABCD-0001", estado = "RETIRADO")
         )
@@ -146,6 +146,32 @@ class CompraRepositoryTest {
         assertEquals(2, repo.sincronizarVouchers(1).getOrNull())
         coVerify { compraDao.insertarCompra(match { it.codigoVoucher == "CS-NUEV-0001" }) }
         coVerify { compraDao.actualizarEstado("CS-ABCD-0001", "RETIRADO") }
+    }
+
+    @Test
+    fun sincronizar_borra_los_vouchers_anulados_en_otro_telefono_pero_no_el_historial_de_ejemplo() = runTest {
+        coEvery { compraDao.obtenerCodigos(1) } returns listOf("CS-ABCD-0001", "CS-ANUL-0002", "CS-HIST-0007")
+        coEvery { api.listar() } returns listOf(Datos.voucherDto("CS-ABCD-0001"))
+        coEvery { compraDao.obtenerPorCodigo("CS-ABCD-0001") } returns compraLocal()
+
+        repo.sincronizarVouchers(1)
+
+        coVerify(exactly = 1) { compraDao.eliminarPorCodigo(any()) }
+        coVerify { compraDao.eliminarPorCodigo("CS-ANUL-0002") }
+    }
+
+    @Test
+    fun sincronizar_sin_conexion_no_borra_nada_e_ignora_vouchers_de_otros() = runTest {
+        coEvery { compraDao.obtenerCodigos(1) } returns listOf("CS-ABCD-0001")
+        coEvery { api.listar() } throws IOException()
+        assertTrue(repo.sincronizarVouchers(1).isFailure)
+        coVerify(exactly = 0) { compraDao.eliminarPorCodigo(any()) }
+
+        // una tienda o el administrador reciben vouchers de otras personas: no se guardan como propios
+        coEvery { compraDao.obtenerCodigos(8) } returns emptyList()
+        coEvery { api.listar() } returns listOf(Datos.voucherDto())
+        assertEquals(0, repo.sincronizarVouchers(8).getOrNull())
+        coVerify(exactly = 0) { compraDao.insertarCompra(any()) }
     }
 
     @Test

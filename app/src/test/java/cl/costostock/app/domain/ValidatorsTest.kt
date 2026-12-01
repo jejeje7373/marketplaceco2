@@ -24,6 +24,7 @@ class ValidatorsTest {
     fun password_exige_largo_mayuscula_y_numero() {
         assertTrue(Validators.password("Segura123").esValido)
         assertEquals("Mínimo 8 caracteres", Validators.password("Ab1").error)
+        assertEquals("Máximo 64 caracteres", Validators.password("Ab1" + "x".repeat(62)).error)
         assertEquals("Debe incluir al menos una mayúscula", Validators.password("segura123").error)
         assertEquals("Debe incluir al menos un número", Validators.password("Seguraaaa").error)
     }

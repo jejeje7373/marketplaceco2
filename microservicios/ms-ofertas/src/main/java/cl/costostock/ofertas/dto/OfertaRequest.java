@@ -1,11 +1,9 @@
 package cl.costostock.ofertas.dto;
 
-import cl.costostock.ofertas.model.EstadoOferta;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -14,12 +12,10 @@ import jakarta.validation.constraints.Size;
  * Datos que envía la app para crear (POST) o editar (PUT) una oferta.
  * Las anotaciones validan el JSON antes de llegar al servicio (@Valid en el controlador).
  * Los largos máximos calzan con las columnas de la base de datos (y con las del voucher).
+ * No incluye el proveedor ni el estado: el dueño se obtiene del token y solo el administrador modera.
  * La comuna, el contorno exacto de la región y la vigencia se revisan en OfertaService.
  */
 public record OfertaRequest(
-        @NotNull(message = "El proveedor es obligatorio") Long proveedorId,
-        @NotBlank(message = "El nombre de la tienda es obligatorio")
-        @Size(max = 80, message = "El nombre de la tienda puede tener hasta 80 caracteres") String nombreProveedor,
         @NotBlank(message = "El nombre es obligatorio")
         @Size(min = 3, max = 60, message = "El nombre debe tener entre 3 y 60 caracteres") String nombre,
         @NotBlank(message = "La descripción es obligatoria")
@@ -40,7 +36,6 @@ public record OfertaRequest(
         @DecimalMin(value = "-72.0", message = "La ubicación debe estar en la V Región")
         @DecimalMax(value = "-69.9", message = "La ubicación debe estar en la V Región") double longitud,
         @Size(max = 500, message = "La ruta de la imagen puede tener hasta 500 caracteres") String imagen,
-        @PositiveOrZero(message = "El CO2 no puede ser negativo") double co2PorUnidadKg,
-        EstadoOferta estado
+        @PositiveOrZero(message = "El CO2 no puede ser negativo") double co2PorUnidadKg
 ) {
 }

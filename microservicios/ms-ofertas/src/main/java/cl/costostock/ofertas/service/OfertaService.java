@@ -4,9 +4,11 @@ import cl.costostock.ofertas.dto.OfertaRequest;
 import cl.costostock.ofertas.dto.ReponerStockRequest;
 import cl.costostock.ofertas.exception.RecursoNoEncontradoException;
 import cl.costostock.ofertas.exception.ReglaNegocioException;
+import cl.costostock.ofertas.exception.SinPermisoException;
 import cl.costostock.ofertas.model.EstadoOferta;
 import cl.costostock.ofertas.model.Oferta;
 import cl.costostock.ofertas.repository.OfertaRepository;
+import cl.costostock.ofertas.seguridad.UsuarioActual;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -35,30 +37,32 @@ public class OfertaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la oferta " + id));
     }
 
-    /** Las ofertas nuevas quedan aprobadas de inmediato, igual que en la app. */
+    /** La tienda sale del token. Las ofertas nuevas quedan aprobadas porque la tienda ya fue validada. */
     @Transactional
-    public Oferta crear(OfertaRequest request) {
+    public Oferta crear(OfertaRequest request, UsuarioActual tienda) {
         validarPrecios(request);
         validarUbicacion(request);
         validarVigencia(request.vigenciaHasta());
         Oferta oferta = new Oferta();
         copiarDatos(request, oferta);
-        oferta.setEstado(request.estado() != null ? request.estado() : EstadoOferta.APROBADA);
+        oferta.setProveedorId(tienda.id());
+        oferta.setNombreProveedor(tienda.nombre());
+        oferta.setEstado(EstadoOferta.APROBADA);
         oferta.setCreadoEn(System.currentTimeMillis());
         return repository.save(oferta);
     }
 
+    /** Solo el dueño puede editar. El estado no cambia: una oferta rechazada sigue rechazada. */
     @Transactional
-    public Oferta actualizar(Long id, OfertaRequest request) {
+    public Oferta actualizar(Long id, OfertaRequest request, UsuarioActual tienda) {
+        Oferta oferta = obtenerPropia(id, tienda);
         validarPrecios(request);
         validarUbicacion(request);
-        Oferta oferta = obtener(id);
         // se puede editar una oferta que ya venció, pero no ponerle una nueva fecha pasada
         if (request.vigenciaHasta() != oferta.getVigenciaHasta()) {
             validarVigencia(request.vigenciaHasta());
         }
         copiarDatos(request, oferta);
-        if (request.estado() != null) oferta.setEstado(request.estado());
         return repository.save(oferta);
     }
 
@@ -102,11 +106,17 @@ public class OfertaService {
     }
 
     @Transactional
-    public void eliminar(Long id) {
-        if (!repository.existsById(id)) {
-            throw new RecursoNoEncontradoException("No existe la oferta " + id);
+    public void eliminar(Long id, UsuarioActual tienda) {
+        repository.delete(obtenerPropia(id, tienda));
+    }
+
+    /** Busca la oferta y comprueba que sea de la tienda que hace la petición. */
+    private Oferta obtenerPropia(Long id, UsuarioActual tienda) {
+        Oferta oferta = obtener(id);
+        if (!oferta.getProveedorId().equals(tienda.id())) {
+            throw new SinPermisoException("Solo puedes modificar tus propias ofertas");
         }
-        repository.deleteById(id);
+        return oferta;
     }
 
     private void validarPrecios(OfertaRequest request) {
@@ -129,8 +139,6 @@ public class OfertaService {
     }
 
     private void copiarDatos(OfertaRequest r, Oferta o) {
-        o.setProveedorId(r.proveedorId());
-        o.setNombreProveedor(r.nombreProveedor().trim());
         o.setNombre(r.nombre().trim());
         o.setDescripcion(r.descripcion().trim());
         o.setCategoria(r.categoria());

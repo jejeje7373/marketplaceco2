@@ -6,11 +6,14 @@ import cl.costostock.ofertas.dto.OfertaRequest;
 import cl.costostock.ofertas.dto.ReponerStockRequest;
 import cl.costostock.ofertas.model.EstadoOferta;
 import cl.costostock.ofertas.model.Oferta;
+import cl.costostock.ofertas.seguridad.UsuarioActual;
 import cl.costostock.ofertas.service.OfertaService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -25,14 +28,16 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Endpoints REST de las ofertas (CRUD completo).
  *
+ * Los permisos por rol están en SeguridadConfig.
+ *
  * GET    /api/ofertas                      lista (filtros opcionales ?estado= y ?proveedorId=)
  * GET    /api/ofertas/{id}                 detalle
- * POST   /api/ofertas                      publicar
- * PUT    /api/ofertas/{id}                 editar
+ * POST   /api/ofertas                      publicar (tienda aprobada)
+ * PUT    /api/ofertas/{id}                 editar (tienda dueña)
  * PATCH  /api/ofertas/{id}/estado          aprobar / rechazar (administrador)
  * PATCH  /api/ofertas/{id}/stock/descontar lo usa ms-vouchers al vender
  * PATCH  /api/ofertas/stock/reponer        lo usa ms-vouchers al anular (varias ofertas, todo o nada)
- * DELETE /api/ofertas/{id}                 eliminar
+ * DELETE /api/ofertas/{id}                 eliminar (tienda dueña)
  */
 @RestController
 @RequestMapping("/api/ofertas")
@@ -57,13 +62,15 @@ public class OfertaController {
     }
 
     @PostMapping
-    public ResponseEntity<Oferta> crear(@Valid @RequestBody OfertaRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(request));
+    public ResponseEntity<Oferta> crear(@Valid @RequestBody OfertaRequest request,
+                                        @AuthenticationPrincipal Jwt token) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(request, UsuarioActual.desde(token)));
     }
 
     @PutMapping("/{id}")
-    public Oferta actualizar(@PathVariable Long id, @Valid @RequestBody OfertaRequest request) {
-        return service.actualizar(id, request);
+    public Oferta actualizar(@PathVariable Long id, @Valid @RequestBody OfertaRequest request,
+                             @AuthenticationPrincipal Jwt token) {
+        return service.actualizar(id, request, UsuarioActual.desde(token));
     }
 
     @PatchMapping("/{id}/estado")
@@ -83,8 +90,8 @@ public class OfertaController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        service.eliminar(id);
+    public ResponseEntity<Void> eliminar(@PathVariable Long id, @AuthenticationPrincipal Jwt token) {
+        service.eliminar(id, UsuarioActual.desde(token));
         return ResponseEntity.noContent().build();
     }
 }
