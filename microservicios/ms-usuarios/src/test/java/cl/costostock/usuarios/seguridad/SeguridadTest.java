@@ -11,12 +11,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -36,6 +46,9 @@ class SeguridadTest {
 
     @Autowired
     private JwtDecoder decoder;
+
+    @Value("${jwt.secreto}")
+    private String secreto;
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder peticion, String cuerpo) {
         return peticion.contentType(MediaType.APPLICATION_JSON).content(cuerpo);
@@ -142,5 +155,22 @@ class SeguridadTest {
                          "password":"Clave1234","rol":"ADMIN"}
                         """))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void el_token_interno_servicio_es_rechazado_con_403_y_no_causa_500() throws Exception {
+        Instant ahora = Instant.now();
+        JwtClaimsSet datos = JwtClaimsSet.builder()
+                .issuer("ms-vouchers").subject("ms-vouchers").claim("rol", "SERVICIO")
+                .issuedAt(ahora).expiresAt(ahora.plusSeconds(60)).build();
+        SecretKeySpec llave = new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        String tokenServicio = "Bearer " + new NimbusJwtEncoder(new ImmutableSecret<>(llave))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), datos))
+                .getTokenValue();
+
+        for (String url : new String[]{"/api/auth/sesion", "/api/resenas", "/api/preguntas"}) {
+            mvc.perform(get(url).header("Authorization", tokenServicio))
+                    .andExpect(status().isForbidden());
+        }
     }
 }

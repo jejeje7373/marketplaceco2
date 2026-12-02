@@ -59,4 +59,31 @@ class AutenticacionInterceptorTest {
 
         verify(exactly = 0) { session.cerrarSiEs(any()) }
     }
+
+    @Test
+    fun rutas_publicas_no_envian_token_ni_cierran_sesion_en_401() {
+        every { session.token } returns "jwt-vigente"
+        listOf(
+            "http://10.0.2.2:8083/api/auth/login",
+            "http://10.0.2.2:8083/api/auth/registro",
+            "http://10.0.2.2:8083/api/tiendas"
+        ).forEach { url ->
+            val peticion = slot<Request>()
+            every { chain.request() } returns Request.Builder().url(url).build()
+            every { chain.proceed(capture(peticion)) } answers {
+                Response.Builder()
+                    .request(peticion.captured)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(401)
+                    .message("Unauthorized")
+                    .build()
+            }
+
+            AutenticacionInterceptor(session).intercept(chain)
+
+            assertNull(peticion.captured.header("Authorization"))
+        }
+
+        verify(exactly = 0) { session.cerrarSiEs(any()) }
+    }
 }

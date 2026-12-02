@@ -74,6 +74,11 @@ class SeguridadTest {
     void ver_ofertas_es_publico() throws Exception {
         mvc.perform(get("/api/ofertas")).andExpect(status().isOk());
         mvc.perform(get("/api/ofertas/1")).andExpect(status().isOk());
+        mvc.perform(get("/api/ofertas?estado=PENDIENTE")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/ofertas?estado=PENDIENTE").header("Authorization", token(2, "ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test

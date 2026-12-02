@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -52,8 +53,8 @@ data class PanelProveedorUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class PanelProveedorViewModel(
     private val productoRepository: ProductoRepository,
-    compraRepository: CompraRepository,
-    authRepository: AuthRepository
+    private val compraRepository: CompraRepository,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
     private data class Operacion(val procesando: Boolean = false, val mensaje: String? = null)
@@ -74,10 +75,12 @@ class PanelProveedorViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PanelProveedorUiState())
 
     init {
-        // al abrir el panel trae las ofertas (ms-ofertas) y las preguntas (ms-usuarios) actualizadas
+        // al abrir el panel trae las ofertas (ms-ofertas), preguntas (ms-usuarios) y ventas (ms-vouchers)
         viewModelScope.launch {
             productoRepository.sincronizar()
             productoRepository.sincronizarPreguntas()
+            val proveedorId = authRepository.usuarioActual.firstOrNull()?.id
+            if (proveedorId != null) compraRepository.sincronizarVentasProveedor(proveedorId)
         }
     }
 

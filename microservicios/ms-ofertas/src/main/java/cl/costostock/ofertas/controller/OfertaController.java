@@ -52,8 +52,10 @@ public class OfertaController {
     @GetMapping
     public List<Oferta> listar(
             @RequestParam(required = false) EstadoOferta estado,
-            @RequestParam(required = false) Long proveedorId) {
-        return service.listar(estado, proveedorId);
+            @RequestParam(required = false) Long proveedorId,
+            @AuthenticationPrincipal Jwt token) {
+        UsuarioActual usuario = token != null ? UsuarioActual.desde(token) : null;
+        return service.listar(estado, proveedorId, usuario);
     }
 
     @GetMapping("/{id}")

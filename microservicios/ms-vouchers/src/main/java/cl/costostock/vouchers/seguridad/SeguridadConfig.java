@@ -43,10 +43,11 @@ public class SeguridadConfig {
         return http
                 .authorizeHttpRequests(reglas -> reglas
                         .requestMatchers("/h2-console/**", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/vouchers/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/vouchers/**")
+                        .hasAnyRole("COMPRADOR", "PROVEEDOR", "ADMIN", "PENDIENTE")
                         // comprar, retirar y anular (VoucherService revisa además quién es el dueño)
                         .requestMatchers("/api/vouchers/**").hasRole("COMPRADOR")
-                        .anyRequest().authenticated())
+                        .anyRequest().hasAnyRole("COMPRADOR", "PROVEEDOR", "ADMIN", "PENDIENTE"))
                 .oauth2ResourceServer(servidor -> servidor
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolDelToken()))
                         .authenticationEntryPoint(sinToken)
@@ -72,11 +73,16 @@ public class SeguridadConfig {
     private static void responder(HttpServletResponse response, int codigo, String mensaje) throws IOException {
         response.setStatus(codigo);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("{\"error\":\"" + mensaje + "\"}");
+        String limpio = mensaje.replace("\\", "\\\\").replace("\"", "\\\"");
+        response.getWriter().write("{\"error\":\"" + limpio + "\"}");
     }
 
     private static SecretKey clave(String secreto) {
-        return new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        byte[] bytes = secreto == null ? new byte[0] : secreto.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            throw new IllegalStateException("jwt.secreto debe tener al menos 32 bytes para HS256");
+        }
+        return new SecretKeySpec(bytes, "HmacSHA256");
     }
 
     /** Comprueba la firma y el vencimiento de cada token. */

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import cl.costostock.app.view.components.AnimatedCartIcon
-import cl.costostock.app.view.components.AnimatedStoreIcon
+import cl.costostock.app.view.components.AnimatedMarketIcon
 import cl.costostock.app.view.components.AnimatedUserIcon
 import cl.costostock.app.view.components.AnimatedVoucherIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -140,9 +141,13 @@ fun AppNavHost(
                                 val seleccionado = rutaActual == pestana.ruta
                                 val colorFondo = if (seleccionado) PrimaryOrange else Color.Transparent
                                 val colorIcono = if (seleccionado) Color.White else Color.Black
+                                var disparo by remember { mutableIntStateOf(0) }
 
                                 Surface(
-                                    onClick = { irAPestana(pestana.ruta) },
+                                    onClick = {
+                                        disparo++
+                                        irAPestana(pestana.ruta)
+                                    },
                                     shape = CircleShape,
                                     color = colorFondo,
                                     modifier = Modifier.size(46.dp)
@@ -153,25 +158,25 @@ fun AppNavHost(
                                                 size = 22.dp,
                                                 tint = colorIcono,
                                                 insignia = cantidadCarrito,
-                                                onClick = { irAPestana(pestana.ruta) }
+                                                disparoExterno = disparo
                                             )
                                         } else if (pestana.ruta == Rutas.HOME || pestana.ruta == Rutas.PANEL_PROVEEDOR) {
-                                            AnimatedStoreIcon(
+                                            AnimatedMarketIcon(
                                                 size = 22.dp,
                                                 tint = colorIcono,
-                                                icon = pestana.icono,
-                                                onClick = { irAPestana(pestana.ruta) }
+                                                disparoExterno = disparo
                                             )
                                         } else if (pestana.ruta == Rutas.PERFIL) {
                                             AnimatedUserIcon(
                                                 size = 22.dp,
-                                                onClick = { irAPestana(pestana.ruta) }
+                                                tint = colorIcono,
+                                                disparoExterno = disparo
                                             )
                                         } else if (pestana.ruta == Rutas.COMPRAS) {
                                             AnimatedVoucherIcon(
                                                 size = 22.dp,
                                                 tint = colorIcono,
-                                                onClick = { irAPestana(pestana.ruta) }
+                                                disparoExterno = disparo
                                             )
                                         } else {
                                             Icon(pestana.icono, contentDescription = pestana.etiqueta, tint = colorIcono, modifier = Modifier.size(22.dp))

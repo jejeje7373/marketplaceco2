@@ -19,6 +19,8 @@ val hostApi: String = propiedades("local.properties").getProperty("costostock.ap
 
 // Datos de la llave de firma (keystore.properties + keystore/costostock-release.jks)
 val firma = propiedades("keystore.properties")
+val mapsApiKey: String = propiedades("local.properties")
+    .getProperty("MAPS_API_KEY", "AIzaSyCR5On99M8Z8GTNFDeFUqwLDDa_00dGKCI")
 
 android {
     namespace = "cl.costostock.app"
@@ -32,6 +34,7 @@ android {
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
 
         // URLs base de Retrofit: microservicios propios y API externa
         buildConfigField("String", "API_OFERTAS_URL", "\"http://$hostApi:8081/\"")
@@ -116,9 +119,6 @@ dependencies {
 
     // Carga de imágenes
     implementation(libs.coilCompose)
-
-    // Mapa interactivo de tiendas con OpenStreetMap (no requiere API key)
-    implementation(libs.osmdroid)
 
     // Google Maps API & Maps Compose (para mapas dinámicos y fluidos)
     implementation("com.google.android.gms:play-services-maps:18.2.0")

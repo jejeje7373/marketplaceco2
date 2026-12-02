@@ -195,4 +195,27 @@ class ProductoRepositoryTest {
         assertTrue(repo.responder(5, " Sí ").isSuccess)
         coVerify { preguntaDao.upsert(match { it.respuesta == "Sí" }) }
     }
+
+    @Test
+    fun sincronizar_lista_vacia_borra_todos_los_productos_locales() = runTest {
+        coEvery { api.listar() } returns emptyList()
+
+        val resultado = repo.sincronizar()
+
+        assertEquals(0, resultado.getOrNull())
+        coVerify { productoDao.borrarTodos() }
+        coVerify(exactly = 0) { productoDao.eliminarExcepto(any()) }
+    }
+
+    @Test
+    fun editar_incluye_version_remota_para_bloqueo_optimista() = runTest {
+        val enviado = slot<OfertaRequestDto>()
+        coEvery { api.obtener(1) } returns Datos.ofertaDto().copy(version = 4L)
+        coEvery { api.actualizar(1, capture(enviado)) } returns Datos.ofertaDto(stock = 5).copy(version = 5L)
+
+        val resultado = repo.editar(Datos.producto(), EdicionOferta("Nueva descripción", 890, 5))
+
+        assertTrue(resultado.isSuccess)
+        assertEquals(4L, enviado.captured.version)
+    }
 }

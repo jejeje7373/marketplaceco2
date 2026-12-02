@@ -7,7 +7,8 @@ package cl.costostock.app.data.remote.dto
  * El servidor pone el precio y obtiene al comprador del token.
  */
 data class CrearVoucherDto(
-    val items: List<ItemVoucherRequestDto>
+    val items: List<ItemVoucherRequestDto>,
+    val idempotencyKey: String? = null
 )
 
 data class ItemVoucherRequestDto(

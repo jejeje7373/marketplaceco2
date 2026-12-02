@@ -52,6 +52,7 @@ class ProveedorViewModelsTest {
         every { compraRepository.metricasProveedor(8) } returns flowOf(MetricasVentas(18, 50_000, 40.0))
         coEvery { productoRepository.sincronizar() } returns Result.success(2)
         coEvery { productoRepository.sincronizarPreguntas() } returns Result.success(Unit)
+        coEvery { compraRepository.sincronizarVentasProveedor(any()) } returns Result.success(0)
         return PanelProveedorViewModel(productoRepository, compraRepository, authRepository)
     }
 
@@ -62,6 +63,7 @@ class ProveedorViewModelsTest {
 
         coVerify { productoRepository.sincronizar() }
         coVerify { productoRepository.sincronizarPreguntas() }
+        coVerify { compraRepository.sincronizarVentasProveedor(8) }
         assertEquals(1, vm.uiState.value.activos)
         assertEquals(1, vm.uiState.value.pendientes)
         assertEquals(18, vm.uiState.value.metricas.unidades)

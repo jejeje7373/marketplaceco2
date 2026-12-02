@@ -39,6 +39,11 @@ object Co2Calculator {
 
     fun kmEnAutoEquivalentes(kgCo2: Double): Int = (kgCo2 / KG_CO2_POR_KM_AUTO).roundToInt()
 
+    fun co2TransporteAuto(distanciaKm: Double): Double {
+        require(distanciaKm >= 0) { "La distancia no puede ser negativa" }
+        return distanciaKm * KG_CO2_POR_KM_AUTO
+    }
+
     fun diasDeArbolEquivalentes(kgCo2: Double): Int =
         (kgCo2 / KG_CO2_ARBOL_ANIO * 365).roundToInt()
 }

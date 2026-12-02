@@ -161,6 +161,31 @@ class VoucherServiceTest {
     }
 
     @Test
+    void crear_es_idempotente_si_llega_la_misma_idempotency_key() {
+        Voucher existente = voucher(EstadoVoucher.EMITIDO);
+        existente.setIdempotencyKey("clave-123");
+        when(repository.findByIdempotencyKey("clave-123")).thenReturn(Optional.of(existente));
+
+        VoucherResponse r = service.crear(
+                new CrearVoucherRequest(List.of(new CrearVoucherRequest.Item(1L, 2)), "clave-123"), CAMILA);
+
+        assertEquals("CS-ABCD-0001", r.codigo());
+        verify(ofertasClient, never()).descontarStock(any(), any(Integer.class));
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void crear_compensa_si_descontar_falla_por_timeout_o_servicio_no_disponible() {
+        when(ofertasClient.obtener(1L)).thenReturn(pan);
+        when(ofertasClient.descontarStock(1L, 2)).thenThrow(new ServicioNoDisponibleException("timeout"));
+
+        assertThrows(ServicioNoDisponibleException.class, () -> service.crear(
+                new CrearVoucherRequest(List.of(new CrearVoucherRequest.Item(1L, 2))), CAMILA));
+
+        verify(ofertasClient).reponerStock(Map.of(1L, 2));
+    }
+
+    @Test
     void marcar_retirado_cambia_el_estado() {
         when(repository.buscarParaModificar("CS-ABCD-0001")).thenReturn(Optional.of(voucher(EstadoVoucher.EMITIDO)));
         when(repository.save(any(Voucher.class))).thenAnswer(inv -> inv.getArgument(0));

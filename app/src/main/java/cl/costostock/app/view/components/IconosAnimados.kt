@@ -184,22 +184,29 @@ fun AnimatedCartIcon(
     size: Dp = 24.dp,
     tint: Color = Color.Black,
     insignia: Int = 0,
+    disparoExterno: Int = 0,
     onClick: (() -> Unit)? = null
 ) {
     var disparo by remember { mutableIntStateOf(0) }
 
+    val baseModifier = Modifier
+        .size(size)
+        .semantics { contentDescription = "Carrito" }
+    val iconoModifier = if (onClick != null) {
+        baseModifier.clickable(role = Role.Button) {
+            disparo++
+            onClick()
+        }
+    } else {
+        baseModifier
+    }
+
     val icono = @Composable {
         IconoLottie(
             asset = IconosLottie.CARRITO,
-            disparo = disparo,
+            disparo = disparo + disparoExterno,
             color = tint,
-            modifier = Modifier
-                .size(size)
-                .semantics { contentDescription = "Carrito" }
-                .clickable(role = Role.Button) {
-                    disparo++
-                    onClick?.invoke()
-                }
+            modifier = iconoModifier
         )
     }
 
@@ -227,20 +234,56 @@ fun AnimatedVoucherIcon(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
     tint: Color = Color.Black,
+    disparoExterno: Int = 0,
     onClick: (() -> Unit)? = null
 ) {
     var disparo by remember { mutableIntStateOf(0) }
+    val baseModifier = modifier
+        .size(size)
+        .semantics { contentDescription = "Vouchers" }
+    val finalModifier = if (onClick != null) {
+        baseModifier.clickable(role = Role.Button) {
+            disparo++
+            onClick()
+        }
+    } else {
+        baseModifier
+    }
 
     IconoLottie(
         asset = IconosLottie.VOUCHER,
-        disparo = disparo,
+        disparo = disparo + disparoExterno,
         color = tint,
-        modifier = modifier
-            .size(size)
-            .semantics { contentDescription = "Vouchers" }
-            .clickable(role = Role.Button) {
-                disparo++
-                onClick?.invoke()
-            }
+        modifier = finalModifier
+    )
+}
+
+/** Ícono animado de mercado/tienda (assets/mercado.json). */
+@Composable
+fun AnimatedMarketIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    tint: Color = Color.Black,
+    disparoExterno: Int = 0,
+    onClick: (() -> Unit)? = null
+) {
+    var disparo by remember { mutableIntStateOf(0) }
+    val baseModifier = modifier
+        .size(size)
+        .semantics { contentDescription = "Mercado" }
+    val finalModifier = if (onClick != null) {
+        baseModifier.clickable(role = Role.Button) {
+            disparo++
+            onClick()
+        }
+    } else {
+        baseModifier
+    }
+
+    IconoLottie(
+        asset = IconosLottie.MERCADO,
+        disparo = disparo + disparoExterno,
+        color = tint,
+        modifier = finalModifier
     )
 }

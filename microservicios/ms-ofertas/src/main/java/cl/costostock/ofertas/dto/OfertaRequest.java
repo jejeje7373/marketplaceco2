@@ -36,6 +36,14 @@ public record OfertaRequest(
         @DecimalMin(value = "-72.0", message = "La ubicación debe estar en la V Región")
         @DecimalMax(value = "-69.9", message = "La ubicación debe estar en la V Región") double longitud,
         @Size(max = 500, message = "La ruta de la imagen puede tener hasta 500 caracteres") String imagen,
-        @PositiveOrZero(message = "El CO2 no puede ser negativo") double co2PorUnidadKg
+        @PositiveOrZero(message = "El CO2 no puede ser negativo") double co2PorUnidadKg,
+        Long version
 ) {
+    public OfertaRequest(
+            String nombre, String descripcion, String categoria, int precioOriginal, int precioOferta,
+            int stock, long vigenciaHasta, String puntoRetiro, String comuna, double latitud,
+            double longitud, String imagen, double co2PorUnidadKg) {
+        this(nombre, descripcion, categoria, precioOriginal, precioOferta, stock, vigenciaHasta,
+                puntoRetiro, comuna, latitud, longitud, imagen, co2PorUnidadKg, null);
+    }
 }

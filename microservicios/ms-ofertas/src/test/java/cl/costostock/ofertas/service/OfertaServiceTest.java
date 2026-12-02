@@ -197,4 +197,18 @@ class OfertaServiceTest {
 
         assertEquals(EstadoOferta.RECHAZADA, service.actualizar(1L, request(2790, 990), ALMACEN).getEstado());
     }
+
+    @Test
+    void actualizar_con_version_desactualizada_lanza_conflicto() {
+        Oferta actual = oferta(10, EstadoOferta.APROBADA, EN_UNA_HORA);
+        actual.setVersion(3L);
+        when(repository.findById(1L)).thenReturn(Optional.of(actual));
+
+        OfertaRequest obsoleto = new OfertaRequest("Pan integral", "Pan de molde que vence mañana",
+                "Alimentos", 2790, 990, 10, EN_UNA_HORA, "Av. Libertad 1150", "Viña del Mar",
+                -33.01, -71.55, "categoria:Alimentos", 2.5, 1L);
+
+        assertThrows(ReglaNegocioException.class, () -> service.actualizar(1L, obsoleto, ALMACEN));
+        verify(repository, never()).save(any());
+    }
 }

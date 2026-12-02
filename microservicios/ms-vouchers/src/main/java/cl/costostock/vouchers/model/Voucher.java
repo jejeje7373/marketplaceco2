@@ -25,6 +25,9 @@ public class Voucher {
     @Column(nullable = false, unique = true, length = 20)
     private String codigo;
 
+    @Column(unique = true, length = 64)
+    private String idempotencyKey;
+
     @Column(nullable = false)
     private Long usuarioId;
 
@@ -49,6 +52,8 @@ public class Voucher {
     public void setId(Long id) { this.id = id; }
     public String getCodigo() { return codigo; }
     public void setCodigo(String codigo) { this.codigo = codigo; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public Long getUsuarioId() { return usuarioId; }
     public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
     public long getFecha() { return fecha; }

@@ -15,7 +15,9 @@ y los microservicios revisan que las tiendas y los puntos de retiro estén dentr
 
 ## 1. Nombre del proyecto
 
-**CostoStock** — *"Nada se pierde, todos ganamos"*
+**CostoStock**
+
+---
 
 ## 2. Integrantes
 
@@ -25,8 +27,6 @@ y los microservicios revisan que las tiendas y los puntos de retiro estén dentr
 | Lucas Sepúlveda |
 | Martín Téllez |
 
-Planificación en Trello: _pegar aquí el enlace al tablero_
-
 ---
 
 ## 3. Funcionalidades
@@ -34,8 +34,8 @@ Planificación en Trello: _pegar aquí el enlace al tablero_
 ### Perfiles de usuario
 | Perfil | Qué puede hacer |
 |---|---|
-| **Comprador** | Mapa de tiendas cercanas (Google Maps), ofertas ordenadas por cercanía, filtros, perfil de cada tienda, **clima del punto de retiro (API externa)**, carrito, pago simulado, **voucher emitido por el microservicio**, marcar el voucher como retirado o **anular la compra**, calificar tiendas e impacto de CO₂ acumulado. |
-| **Proveedor** | **Publicar, editar y eliminar ofertas en el microservicio** (foto con cámara/galería, precio, stock, vigencia, punto de retiro con GPS o mapa), métricas de ventas e impacto, responder preguntas. |
+| **Comprador** | Mapa de tiendas cercanas (Google Maps), ofertas ordenadas por cercanía, filtros, perfil de cada tienda, **clima del punto de retiro (API externa)**, carrito, pago simulado, **voucher emitido por el microservicio**, marcar el voucher como retirado o **anular la compra**, calificar tiendas, botón flotante de contacto por WhatsApp (`view/components/WhatsAppFab.kt`) e impacto de CO₂ acumulado. |
+| **Proveedor** | **Publicar, editar y eliminar ofertas en el microservicio** (cada cuenta `PROVEEDOR`/`PENDIENTE` corresponde 1:1 a una tienda; foto con cámara/galería, precio, stock, vigencia, punto de retiro con GPS o mapa), métricas de ventas e impacto, responder preguntas. |
 | **Administrador** | Aprobar o rechazar publicaciones, **validar proveedores** y moderar preguntas (todo en los microservicios). |
 
 ### Integración con microservicios (CRUD desde la app)
@@ -43,7 +43,7 @@ Planificación en Trello: _pegar aquí el enlace al tablero_
 |---|---|---|
 | Iniciar sesión | ms-usuarios | `POST /api/auth/login` (entrega un token JWT) |
 | Crear una cuenta | ms-usuarios | **Crear** `POST /api/auth/registro` |
-| Abrir Inicio / deslizar hacia abajo | ms-ofertas y ms-usuarios | **Leer** `GET /api/ofertas`, `GET /api/tiendas` y `GET /api/resenas`, y guardar en Room |
+| Abrir Inicio / deslizar hacia abajo | ms-ofertas y ms-usuarios | **Leer** `GET /api/ofertas` y `GET /api/tiendas` (públicos), más `GET /api/resenas` (con sesión), y guardar en Room |
 | Publicar oferta | ms-ofertas | **Crear** `POST /api/ofertas` |
 | Editar oferta (lápiz en *Mi tienda*) | ms-ofertas | **Actualizar** `PUT /api/ofertas/{id}` |
 | Aprobar / rechazar (administrador) | ms-ofertas | **Actualizar** `PATCH /api/ofertas/{id}/estado` |
@@ -58,16 +58,17 @@ Planificación en Trello: _pegar aquí el enlace al tablero_
 | Aprobar un proveedor | ms-usuarios | **Actualizar** `PATCH /api/usuarios/{id}/aprobar` |
 | Rechazar un proveedor | ms-usuarios | **Eliminar** `DELETE /api/usuarios/{id}` |
 
-**Sin conexión:** los errores de red se convierten en mensajes. Con la sesión ya iniciada, la app sigue mostrando lo
-guardado en Room y avisa "Sin conexión con el servidor". El carrito y las demás pestañas del comprador también abren sin
-internet, porque sus animaciones vienen dentro de la app. Para iniciar sesión, comprar, publicar, editar, calificar o
-preguntar sí se necesita conexión.
+**Sin conexión:** los errores de red se convierten en mensajes. Con la sesión ya iniciada, la app sigue mostrando los datos
+cacheados en **Room** y avisa "Sin conexión con el servidor". El carrito y las demás pestañas del comprador también abren sin
+internet usando esos datos locales y sus animaciones Lottie empaquetadas (`app/src/main/assets/`). Para iniciar sesión,
+comprar, publicar, editar, calificar o preguntar sí se necesita conexión.
 
 **Si solo se apaga `ms-usuarios`**, quien ya inició sesión puede seguir comprando, porque los otros microservicios
 comprueban el token por su cuenta.
 
-**Publicación y moderación:** primero el administrador valida cada tienda. Las ofertas de una tienda aprobada se publican
-de inmediato. El administrador aprueba o rechaza las que estén pendientes (hay una de ejemplo).
+**Publicación y moderación:** una cuenta de tienda con rol `PENDIENTE` no puede publicar hasta que el administrador la valide.
+Cuando ya tiene rol `PROVEEDOR`, sus ofertas nuevas se publican directamente con estado `APROBADA`. Además, el administrador
+puede aprobar o rechazar ofertas en estado `PENDIENTE` (como una oferta de ejemplo inicial) o cambiar su estado.
 
 **Calificaciones:** solo puede calificar quien compró en esa tienda y ya confirmó el retiro.
 
@@ -80,7 +81,7 @@ con un aviso. El radio y el orden por cercanía se usan solo con una ubicación 
 | GPS | Ofertas y tiendas cercanas; punto de retiro al publicar; CO₂ del traslado | `ACCESS_FINE/COARSE_LOCATION` |
 | Cámara y galería | Foto del producto (con `FileProvider`) | `CAMERA` |
 | Notificaciones y vibración | Voucher emitido y ofertas por vencer | `POST_NOTIFICATIONS`, `VIBRATE` |
-| Mapas y Geocoder | Google Maps (ver tiendas, elegir la ubicación de la tienda y el punto de retiro), dirección del punto elegido y "Cómo llegar" | `INTERNET` |
+| Mapas y Geocoder | Google Maps (ver tiendas, elegir la ubicación de la tienda y el punto de retiro), dirección del punto elegido y "Cómo llegar" | `INTERNET`, `ACCESS_NETWORK_STATE` |
 
 ### Formularios validados
 Login, registro (RUT con dígito verificador, teléfono chileno, contraseña segura), publicar y editar oferta
@@ -88,21 +89,24 @@ Login, registro (RUT con dígito verificador, teléfono chileno, contraseña seg
 (Luhn, vencimiento, CVV).
 
 Los microservicios vuelven a validar el registro, las ofertas, las compras, las preguntas y las calificaciones. `@Valid`
-revisa los datos (responde `400`) y cada *service* revisa las reglas del negocio (responde `409`). Algunos límites de la
-app son más estrictos que los del servidor; por ejemplo, la descripción admite 300 caracteres en la app y 500 en el
-servidor. El pago es simulado: los datos de la tarjeta se validan solo en la app y **no se envían**.
+revisa los datos (responde `400`) y cada *service* revisa las reglas del negocio (responde `409`). La app alinea los límites
+principales con el servidor (80 caracteres en nombre/comercio, 120 en correo, 100 en dirección, 300 en respuesta y 72 bytes
+UTF-8 en contraseña para BCrypt) y mantiene más estricta la descripción de oferta (300 caracteres en la app frente a 500 en
+el servidor). El pago es simulado: los datos de la tarjeta se validan solo en la app y **no se envían**.
 
 ### Seguridad
 1. `ms-usuarios` guarda las contraseñas con **BCrypt**. Al iniciar sesión entrega un **token JWT** firmado, que dura 24 horas
    e incluye el id, el nombre y el rol.
-2. La app guarda el token (nunca la contraseña) y `AutenticacionInterceptor` lo agrega a cada petición a los
-   microservicios. **No se envía a la API del clima.** Si un microservicio lo rechaza, la app vuelve al login.
+2. La app guarda el token (nunca la contraseña) y lo adjunta solo a rutas protegidas de los microservicios (lo omite en
+   `/api/auth/login`, `/api/auth/registro`, `/api/tiendas` y nunca lo envía a Open-Meteo). Si una petición protegida
+   responde HTTP `401`, cierra la sesión local.
 3. Con **Spring Security**, cada microservicio revisa la firma, el vencimiento y el rol. Los permisos están en
    `seguridad/SeguridadConfig.java`.
 4. Quién publica, compra, pregunta o califica **se obtiene del token**, no de lo que envía la app. Por eso nadie puede
    modificar las ofertas de otra tienda ni ver, retirar o anular el voucher de otra persona.
-5. Solo `ms-vouchers` puede cambiar el stock directamente: usa un token interno con el rol `SERVICIO`, que dura un minuto.
-   La tienda también puede corregir el stock al editar su oferta.
+5. `ms-vouchers` modifica el stock al vender o anular usando `/stock/descontar` y `/stock/reponer` con un token interno
+   (`SERVICIO`, vigencia de un minuto), mientras la tienda dueña actualiza sus propios datos y stock vía `PUT /api/ofertas/{id}`
+   protegido por `@Version`.
 6. Una tienda sin aprobar recibe el rol `PENDIENTE` y no puede publicar. Al abrir la app o la pestaña Publicar por primera
    vez, el token se renueva y toma el rol actual.
 
@@ -125,7 +129,7 @@ No guarda nada en Room ni toca los microservicios.
 ### Microservicio propio `ms-ofertas` (puerto 8081)
 | Método | Endpoint | Descripción | Quién puede usarlo |
 |---|---|---|---|
-| GET | `/api/ofertas` | Lista todas (filtros opcionales `?proveedorId=` o `?estado=`, con `PENDIENTE`, `APROBADA` o `RECHAZADA`) | Público |
+| GET | `/api/ofertas` | Lista ofertas (`?proveedorId=` tiene precedencia sobre `?estado=`; `PENDIENTE` y `RECHAZADA` solo para `ADMIN` o dueño) | Público (`APROBADA`) / Con sesión (otros estados) |
 | GET | `/api/ofertas/{id}` | Detalle de una oferta | Público |
 | POST | `/api/ofertas` | Publica una oferta | Tienda aprobada |
 | PUT | `/api/ofertas/{id}` | Edita una oferta | Tienda dueña |
@@ -138,7 +142,7 @@ No guarda nada en Room ni toca los microservicios.
 | Método | Endpoint | Descripción | Quién puede usarlo |
 |---|---|---|---|
 | POST | `/api/vouchers` | Emite un voucher: pide los precios a ms-ofertas y descuenta el stock | Comprador |
-| GET | `/api/vouchers` | El comprador ve sus compras; la tienda, los vouchers que incluyen sus productos; el administrador, todos | Con sesión |
+| GET | `/api/vouchers` | El comprador ve sus compras; la tienda, vouchers filtrados a sus ítems (sin `usuarioId`); el administrador, todos | Con sesión |
 | GET | `/api/vouchers/{codigo}` | Detalle de un voucher | Su dueño o el administrador |
 | PATCH | `/api/vouchers/{codigo}/estado` | Marca como `RETIRADO` | Su dueño |
 | DELETE | `/api/vouchers/{codigo}` | Anula la compra y devuelve el stock a ms-ofertas | Su dueño |
@@ -161,10 +165,12 @@ No guarda nada en Room ni toca los microservicios.
 | PATCH | `/api/preguntas/{id}/respuesta` | Responde una pregunta aprobada | Tienda dueña de la oferta |
 
 **Stock con operaciones simultáneas:**
-- **Vender:** una sola instrucción SQL revisa y descuenta el stock, para no vender más unidades de las que hay.
-- **Cambiar el estado:** con `@DynamicUpdate` se guardan solo las columnas que cambiaron y no se sobrescribe el stock.
-- **Anular:** se bloquea la fila del voucher y el stock se repone una sola vez. Si `ms-ofertas` no responde, el
-  voucher se mantiene.
+- **Vender:** una sola instrucción SQL revisa y descuenta el stock para no vender más unidades de las que hay; el cliente
+  envía `idempotencyKey` (UUID) ante reintentos y los fallos o tiempos de espera agotados compensan las reservas previas.
+- **Editar y cambiar estado:** `PUT /api/ofertas/{id}` usa bloqueo optimista con `@Version` (responde `409` ante conflictos)
+  y el cambio de estado (`@DynamicUpdate`) actualiza solo las columnas modificadas.
+- **Anular:** se bloquea la fila del voucher (`PESSIMISTIC_WRITE`) y el stock se repone una sola vez. Si `ms-ofertas` no
+  responde, el voucher se mantiene.
 
 Errores en JSON: `400` datos inválidos, `401` sin sesión, token inválido o contraseña incorrecta, `403` sin permiso,
 `404` no existe, `409` regla de negocio (por ejemplo "Solo quedan 2 unidades") y `503` otro microservicio no disponible.
@@ -184,13 +190,13 @@ En la consola web se entra con el usuario `sa`, sin contraseña, y esta JDBC URL
 
 ### Requisitos
 - **App:** Android Studio con soporte para AGP 9.3, Android SDK 35 y un emulador con Android 8.0 (API 26) o superior
-  y servicios de Google (imagen *Google APIs* o *Google Play*), necesarios para el mapa.
-- **Microservicios:** JDK 17 o superior (sirve el que trae Android Studio).
-- **Solo para compilar la app desde una terminal:** `JAVA_HOME` con un **JDK 21** (la carpeta `jbr` de Android Studio
-  sirve) y la ruta del SDK en `ANDROID_HOME` o en `sdk.dir` de `local.properties`. Android Studio lo configura solo.
+  y servicios de Google (*Google APIs* o *Google Play*), necesarios para el mapa.
+- **Microservicios:** bytecode compilado para **Java 17**; requiere un JDK 17 o superior para ejecutarlos.
+- **Comandos Gradle desde terminal (pruebas, cobertura y APK release):** definir `JAVA_HOME` apuntando a un **JDK 21** (la
+  carpeta `jbr` de Android Studio sirve) y la ruta del SDK en `ANDROID_HOME` o `sdk.dir` dentro de `local.properties`.
 
 ### Paso 1: levantar los microservicios
-Se necesitan **los tres**. Desde la carpeta `microservicios/`, este comando los enciende juntos:
+Se necesitan **los tres**. Desde la carpeta `microservicios/`, este comando los enciende juntos (en Windows usar `.\gradlew.bat` en lugar de `./gradlew`):
 
 ```bash
 ./gradlew bootRun --parallel
@@ -204,16 +210,17 @@ También se puede encender cada uno en su propia terminal, para ver sus mensajes
 ./gradlew :ms-usuarios:bootRun
 ```
 
-En Windows se usa `.\gradlew.bat` en vez de `./gradlew`. Es normal que el avance no llegue al 100 %: están listos cuando
+Es normal que el avance no llegue al 100 %: están listos cuando
 aparece `Started OfertasApplication`, `Started VouchersApplication` y `Started UsuariosApplication`.
 Comprobar en el navegador: `http://localhost:8081/api/ofertas` y `http://localhost:8083/api/tiendas`.
 
 **Datos de ejemplo:** la primera vez se cargan 21 ofertas, 15 cuentas, 51 calificaciones y 3 preguntas, todas ficticias.
 Después, **cada vez que arranca**, `ms-ofertas` renueva las ofertas ficticias vencidas. No cambia su precio ni su stock,
-no recrea las eliminadas y no modifica las de los proveedores. Se puede desactivar así:
+no recrea las eliminadas y no modifica las de los proveedores. Se puede desactivar así (con comillas dobles compatibles
+con `cmd.exe`, PowerShell y Bash):
 
 ```bash
-./gradlew :ms-ofertas:bootRun --args='--costostock.demo.renovar-vencidas=false'
+./gradlew :ms-ofertas:bootRun --args="--costostock.demo.renovar-vencidas=false"
 ```
 
 **Probar un endpoint protegido en PowerShell** (primero se obtiene el token):
@@ -224,9 +231,21 @@ $token = (Invoke-RestMethod -Method Post http://localhost:8083/api/auth/login -C
 Invoke-RestMethod http://localhost:8082/api/vouchers -Headers @{ Authorization = "Bearer $token" }
 ```
 
-**MySQL (opcional, no probado):** cada microservicio incluye `application-mysql.properties`, con el usuario `root` sin
-contraseña. Se deben crear las bases `costostock_ofertas`, `costostock_vouchers` y `costostock_usuarios`, y encender cada
-servicio con `--args='--spring.profiles.active=mysql'`.
+**MySQL (opcional, no probado):** cada microservicio incluye `application-mysql.properties` con el usuario `root` sin
+contraseña. Crea las tres bases y levanta cada servicio con el perfil `mysql` desde `microservicios/` (agrega
+`--spring.datasource.password=<tu_clave>` si tu instancia tiene contraseña):
+
+```sql
+CREATE DATABASE costostock_ofertas;
+CREATE DATABASE costostock_vouchers;
+CREATE DATABASE costostock_usuarios;
+```
+
+```bash
+./gradlew :ms-ofertas:bootRun --args="--spring.profiles.active=mysql"
+./gradlew :ms-vouchers:bootRun --args="--spring.profiles.active=mysql"
+./gradlew :ms-usuarios:bootRun --args="--spring.profiles.active=mysql"
+```
 
 ### Paso 2: ejecutar la app
 1. Abrir la carpeta raíz del proyecto en Android Studio y esperar la sincronización de Gradle.
@@ -240,7 +259,8 @@ La app se conecta a `http://10.0.2.2`, puertos 8081, 8082 y 8083 (10.0.2.2 es el
 `app/src/main/res/xml/network_security_config.xml`. Luego, volver a compilar la app, conectar el teléfono a la misma red
 Wi-Fi y permitir esos puertos en el firewall.
 
-**Google Maps:** la API key está en `app/src/main/AndroidManifest.xml` (`com.google.android.geo.API_KEY`).
+**Google Maps:** la clave se inyecta mediante `manifestPlaceholders["MAPS_API_KEY"]` en `app/build.gradle.kts`, leyendo
+`MAPS_API_KEY` desde `local.properties` (con clave de respaldo para entorno local).
 
 ### Cuentas de prueba (datos ficticios)
 | Perfil | Correo | Contraseña |
@@ -252,30 +272,29 @@ Wi-Fi y permitir esos puertos en el firewall.
 Tarjeta de prueba: `4242 4242 4242 4242`, vencimiento futuro (ej. `12/30`) y CVV de 3 dígitos.
 
 ### Pruebas unitarias
-App (JUnit + MockK + kotlinx-coroutines-test), 152 pruebas:
+App (`JUnit 4 + MockK + kotlinx-coroutines-test`), **160 pruebas** desde la raíz del repositorio (en Windows usar `.\gradlew.bat`; el proyecto no utiliza `androidTest`/`ComposeTestRule` ni `Kotest`):
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-Cobertura de la lógica medida: **98,5 % de líneas** (1.866 de 1.894) y 78,7 % de ramas (653 de 830). El reporte no se genera con
-`testDebugUnitTest`, sino con:
+Cobertura de la lógica medida (`app/build/reports/jacoco/reporteCobertura/html/index.html`): **98,5 % de líneas** (`1.852 de 1.880`, 28 no cubiertas) y **79,3 % de ramas** (`687 de 866`, 179 no cubiertas). El reporte se genera con:
 
 ```bash
 ./gradlew reporteCobertura
 ```
 
-El reporte queda en `app/build/reports/jacoco/reporteCobertura/html/index.html`.
-
+- **Infraestructura compartida:** fixtures en `app/src/test/java/cl/costostock/app/testutil/Datos.kt`, `MainDispatcherRule.kt` para corrutinas y la abstracción `Transaccion`.
 - **Incluye:** ViewModel, Repository, errores y conversiones remotas, dominio, sesión, mappers y modelos.
 - **No incluye:** pantallas y navegación, interfaces Retrofit y DTO, configuración (`RetrofitClient`,
   `AppViewModelProvider`, `CostoStockApp`), Room (base de datos, DAO, entidades, `TransaccionRoom` y `DatosDePrueba`)
   ni recursos nativos. El porcentaje corresponde a la lógica medida, no a toda la app.
 
-Microservicios (JUnit 5 + Mockito), 80 pruebas: 29 en `ms-ofertas`, 17 en `ms-vouchers` y 34 en `ms-usuarios`.
+Microservicios (`JUnit 5 + Mockito`), **86 pruebas**: **30** en `ms-ofertas`, **20** en `ms-vouchers` y **36** en `ms-usuarios`.
 - `StockConcurrenteTest` usa una base H2 real en memoria para probar 40 compras simultáneas de una oferta con 25 unidades.
-- `SeguridadTest`, uno por microservicio, usa tokens firmados y una base H2 en memoria. Comprueba, por ejemplo, que una
-  tienda no pueda modificar las ofertas de otra y que se rechacen los tokens falsos o vencidos.
+- `SeguridadTest` por servicio usa tokens firmados y H2 en memoria: en `ms-ofertas` valida roles y propiedad de ofertas;
+  en `ms-vouchers` comprueba aislamiento comprador/proveedor y longitud mínima de `jwt.secreto` (>= 32 bytes); y en
+  `ms-usuarios` valida moderación, preguntas/reseñas y rechazo de tokens `SERVICIO` o inválidos.
 
 Se ejecutan desde la carpeta `microservicios/`:
 
@@ -293,7 +312,7 @@ Se ejecutan desde la carpeta `microservicios/`:
 | Llave de firma | `keystore/costostock-release.jks` (alias `costostock`) |
 | Configuración de firma | `keystore.properties` + `signingConfigs` en `app/build.gradle.kts` |
 
-Generar el APK firmado:
+Generar el APK firmado **desde la carpeta raíz del proyecto** (en Windows usar `.\gradlew.bat assembleRelease`):
 
 ```bash
 ./gradlew assembleRelease
@@ -301,9 +320,9 @@ Generar el APK firmado:
 
 El resultado queda en `app/build/outputs/apk/release/app-release.apk`; ese archivo se copia a
 `entrega/CostoStock-v2.0-release.apk`. También se puede generar desde Android Studio en
-*Build → Generate Signed App Bundle / APK* con la misma llave.
+*Build → Generate Signed App Bundle / APK* con la misma llave (ver `Limitaciones conocidas` sobre la inclusión de la `.jks`).
 
-**Evidencia del APK firmado y la llave `.jks`** (imagen generada con el resultado real de `apksigner` y
+**Evidencia del APK firmado y la llave `.jks`** (imagen generada con la salida de `apksigner` y
 `keytool`, sin contraseñas):
 
 ![APK firmado, verificación de la firma y llave .jks](docs/capturas/11_apk_firmado_y_jks.png)
@@ -317,32 +336,30 @@ Signer #1 certificate DN: CN=CostoStock, OU=Desarrollo de Aplicaciones Moviles, 
 Signer #1 certificate SHA-256 digest: 62bb1e545266d9642d937454ea5b76000bcbdc3be49a73b2c2c3b958d829d301
 ```
 
-> La llave y sus contraseñas se suben al repositorio porque la pauta lo pide. En una app real nunca se publican.
-
 ### Capturas de la app conectada
 | Inicio sincronizado con ms-ofertas | Clima (API externa) | Voucher de ms-vouchers |
 |---|---|---|
-| ![](docs/capturas/01_home_sincronizado.png) | ![](docs/capturas/02_clima_api_externa.png) | ![](docs/capturas/03_voucher_microservicio.png) |
+| ![Inicio sincronizado con ms-ofertas](docs/capturas/01_home_sincronizado.png) | ![Clima desde Open-Meteo en detalle de oferta](docs/capturas/02_clima_api_externa.png) | ![Voucher emitido por ms-vouchers](docs/capturas/03_voucher_microservicio.png) |
 
-| Publicar oferta (POST) | Editar oferta (PUT) | Aprobar oferta (PATCH) |
+| Editar oferta (PUT) | Sin conexión con el servidor | Publicar oferta (POST) |
 |---|---|---|
-| ![](docs/capturas/06_publicar_oferta_post.png) | ![](docs/capturas/04_editar_oferta_put.png) | ![](docs/capturas/07_admin_aprueba_patch.png) |
+| ![Edición de oferta en ms-ofertas](docs/capturas/04_editar_oferta_put.png) | ![Banner de sin conexión con caché Room](docs/capturas/05_sin_conexion.png) | ![Publicación de oferta hacia ms-ofertas](docs/capturas/06_publicar_oferta_post.png) |
 
-| Voucher retirado (PATCH) | Sin conexión con el servidor |
-|---|---|
-| ![](docs/capturas/08_voucher_retirado_patch.png) | ![](docs/capturas/05_sin_conexion.png) |
-
-| Inicio sin permiso de ubicación | Carrito sin internet |
-|---|---|
-| ![](docs/capturas/09_sin_ubicacion.png) | ![](docs/capturas/10_carrito_sin_internet.png) |
-
-| Login rechazado por ms-usuarios (401) | El administrador aprueba una tienda (PATCH) | La tienda aprobada aparece en el mapa |
+| Aprobar oferta (PATCH) | Voucher retirado (PATCH) | Inicio sin permiso de ubicación |
 |---|---|---|
-| ![](docs/capturas/12_login_incorrecto_401.png) | ![](docs/capturas/13_admin_aprueba_tienda.png) | ![](docs/capturas/14_tienda_en_el_mapa.png) |
+| ![Aprobación de oferta por administrador](docs/capturas/07_admin_aprueba_patch.png) | ![Voucher marcado como retirado](docs/capturas/08_voucher_retirado_patch.png) | ![Inicio sin permiso de ubicación mostrando todas las ofertas](docs/capturas/09_sin_ubicacion.png) |
 
-| Calificar solo después del retiro | Punto fuera de la región | Gráfico con un valor por unidad |
+| Carrito sin internet | Login rechazado por ms-usuarios (401) | El administrador aprueba una tienda (PATCH) |
 |---|---|---|
-| ![](docs/capturas/15_calificar_tras_retiro.png) | ![](docs/capturas/16_punto_fuera_de_region.png) | ![](docs/capturas/17_grafico_metricas.png) |
+| ![Carrito operativo sin conexión desde Room](docs/capturas/10_carrito_sin_internet.png) | ![Login rechazado con HTTP 401 desde ms-usuarios](docs/capturas/12_login_incorrecto_401.png) | ![Aprobación de tienda pendiente por administrador](docs/capturas/13_admin_aprueba_tienda.png) |
+
+| La tienda aprobada aparece en el mapa | Calificar solo después del retiro | Punto fuera de la región |
+|---|---|---|
+| ![Tienda aprobada visible en Google Maps](docs/capturas/14_tienda_en_el_mapa.png) | ![Formulario de calificación habilitado tras retiro](docs/capturas/15_calificar_tras_retiro.png) | ![Validación geográfica de punto fuera de la Región de Valparaíso](docs/capturas/16_punto_fuera_de_region.png) |
+
+| Gráfico con un valor por unidad |
+|---|
+| ![Gráfico de métricas e impacto CO2 en panel de proveedor](docs/capturas/17_grafico_metricas.png) |
 
 ---
 
@@ -375,9 +392,12 @@ Flujo: **View** → **ViewModel** → **Repository** → **Room** (caché local)
 | Carrito | El teléfono | Único lugar donde se guarda |
 | Clima | Open-Meteo | No se guarda |
 
-Las pantallas leen estos datos de Room, menos el clima. Las escrituras, salvo las del carrito, van primero al
-microservicio y, si responde bien, se guardan en Room. Las ofertas, vouchers, tiendas y preguntas que ya no están en el
-servidor se borran al sincronizar (el historial de ejemplo se mantiene). Si se borra una oferta, también sale del carrito.
+Las pantallas leen estos datos de **Room** (esquema v4 con 8 tablas e índices únicos), menos el clima. Las escrituras,
+salvo las del carrito, van primero al microservicio y, si responde bien, se guardan en Room. Las ofertas, vouchers,
+tiendas y preguntas que ya no están en el servidor se borran al sincronizar (las 71 compras locales `CS-HIST-*` se conservan,
+distintas de las 51 reseñas semilla en `ms-usuarios`). Si se borra una oferta, la relación `CASCADE` la elimina también del
+carrito. `SplashScreen` y `PerfilScreen` comparten el mismo ViewModel de sesión, y el mapa acota la cámara con `LatLngBounds`
+mientras valida coordenadas contra un polígono de 11 vértices de la Región de Valparaíso.
 
 ### Microservicios (Spring Boot 3.5, Java 17)
 ```text
@@ -396,43 +416,38 @@ microservicios/
 - **client**: comunicación por HTTP. `ms-vouchers` llama a `ms-ofertas`; `ms-usuarios` llama a `ms-ofertas` y `ms-vouchers`.
 - **config**: datos de ejemplo.
 
-**Cálculo de CO₂ (valores ficticios):** cada categoría evita una cantidad fija por unidad. Por ejemplo, 2,5 kg en Alimentos
-y 30 kg en Tecnología (ver `Co2Calculator`). Al pagar se resta el traslado: 0,12 kg por km
-en línea recta. Sin ubicación se usan 3,5 km.
+**Cálculo de CO₂ (valores ficticios):** cada categoría evita una cantidad fija por unidad (`app/src/main/java/cl/costostock/app/domain/co2/Co2Calculator.kt`):
+por ejemplo, 2,5 kg en Alimentos, 30 kg en Tecnología y 2,0 kg en Otros. En `CheckoutScreen`, la app estima el traslado en
+línea recta hacia el punto de retiro del primer ítem del carrito (`0,12 kg/km`, o `3,5 km` si no hay ubicación) y muestra el
+**balance neto** (`co2Neto >= 0`), mientras que el voucher guardado en `ms-vouchers` registra el **CO₂ bruto** evitado por los productos.
+
+---
 
 ## 8. Decisiones, alcance y limitaciones
 
 ### Decisiones
-| Decisión | Por qué | Alternativa |
+| Decisión | Por qué | Alternativa rechazada y compromiso |
 |---|---|---|
-| Tres microservicios | Ofertas, compras y usuarios son partes distintas, cada una con su base de datos | Un solo servidor: es más simple, pero la pauta pide microservicios |
-| Token JWT | Cada servicio comprueba el token sin llamar a `ms-usuarios` | Sesiones guardadas en el servidor |
-| Compensación del stock | `@Transactional` no puede deshacer cambios en otro servicio | Cola de mensajes: es más segura, pero demasiado compleja para este prototipo |
-| Google Maps | Los dos mapas usan el mismo motor | OpenStreetMap, sin API key: `MapaTiendas.kt` es una versión anterior que ninguna pantalla usa |
+| Tres microservicios | Ofertas, compras y usuarios son dominios independientes con su propia BD | Un solo monolito es más simple de desplegar, pero no cumple el desacoplamiento por servicio pedido en la pauta |
+| Token JWT | Cada servicio verifica la firma sin consultar a `ms-usuarios` en cada llamada | Sesiones en memoria o BD obligan estado compartido o llamadas internas constantes, aunque permiten revocación inmediata |
+| Compensación síncrona + `idempotencyKey` | Resuelve venta/anulación multi-servicio con HTTP directo y reversión si falla un paso | Un broker o patrón Outbox da entrega garantizada asíncrona, pero agrega infraestructura fuera del alcance académico |
+| Google Maps unificado | Estandariza mapas y selector de coordenadas en un único motor Compose | Se eliminó `osmdroid` (`MapaTiendas.kt`) para evitar dos motores, caché paralelo y peso innecesario en el APK |
 
 ### Fuera del alcance
-Pagos reales, cambio de contraseña, publicación en internet (con HTTPS) y despacho a domicilio.
+Pagos reales, cambio de contraseña, publicación en internet (con HTTPS), paginación de listados y despacho a domicilio.
 
 ### Limitaciones conocidas
-- **Editar durante una compra:** la edición envía todos los datos de la oferta, también el stock. Si alguien compra mientras
-  el proveedor edita, al guardar puede volver el stock anterior.
-- **Respuesta perdida:** si se pierde la respuesta de `ms-ofertas`, un reintento podría repetir el cambio de stock. Si también
-  falla la compensación de una compra, queda en el registro para corregirla a mano.
-- **Token:** si se filtra, sirve hasta que vence (24 horas). Los tres servicios usan la misma clave para firmar y la de
-  desarrollo está en el repositorio. En un servidor real se define con la variable de entorno `JWT_SECRETO`.
-- **Red local:** la comunicación usa HTTP sin cifrar. El APK lo permite solo para las direcciones de
-  `network_security_config.xml`. La consola H2 no tiene contraseña y es solo para desarrollo.
-- **Llaves publicadas:** la API key de Google Maps está en el repositorio y conviene restringirla en Google Cloud. La `.jks`
-  se incluye porque la pauta lo pide.
-- **Fotos:** se quedan en el teléfono que publicó la oferta. En los demás se ve un recuadro gris.
-- **Ventas e impacto de las tiendas:** se calculan con las compras guardadas en ese teléfono y un historial de ejemplo.
-- **Direcciones sugeridas:** son una lista fija de 10, sin conexión a Google Places. Para otra dirección se puede
-  escribir a mano o usar el mapa.
-- **Cambios en Room:** al cambiar sus tablas, la base del teléfono se borra. Se pierde el carrito; lo demás se descarga de
-  nuevo, menos el historial de ventas, que se vuelve a crear. Puede ser necesario iniciar sesión otra vez.
-- **WhatsApp:** el botón usa un número de ejemplo. **No se debe usar** hasta reemplazarlo por uno real.
+- **Edición concurrente de ofertas:** mitigado con bloqueo optimista (`@Version` en `Oferta`); si un comprador descuenta stock mientras el proveedor edita, `PUT /api/ofertas/{id}` devuelve HTTP `409` en lugar de sobrescribir.
+- **Fallos parciales en venta/anulación:** mitigado con `idempotencyKey` en `POST /api/vouchers`, verificación fuera de `@Transactional` y compensación de descuentos ante timeouts; un fallo durante la compensación queda registrado en log para revisión manual.
+- **Exposición de JWT:** mitigado con expiración a 24 h, verificación de roles humanos en endpoints de usuario y validación de `jwt.secreto` (>= 32 bytes) configurable vía `JWT_SECRETO`; falta lista de revocación para invalidar tokens antes de expirar.
+- **Red local y consola H2:** HTTP sin cifrar permitido solo a direcciones de `network_security_config.xml`; H2 usa archivo local sin réplica y consola de desarrollo sin clave adicional.
+- **Llave de firma `.jks` y API key de Maps:** `MAPS_API_KEY` se inyecta desde `local.properties` y debe restringirse en Google Cloud por paquete `cl.costostock.app` + SHA-1; `.jks` y `keystore.properties` se mantienen en el repositorio por exigencia de entrega, al igual que `isMinifyEnabled = false` en `release`.
+- **Fotos y WhatsApp:** las imágenes locales viven en el dispositivo que publicó la oferta (otros dispositivos ven un marcador vacío); `view/components/WhatsAppFab.kt` usa un número de ejemplo y debe reemplazarse antes de producción.
+- **Direcciones sugeridas y caché Room:** lista fija de 10 direcciones con coordenadas asociadas sin Google Places, editable a mano o por mapa; un cambio de versión en Room recrea la caché local y el carrito.
+
+---
 
 ## 9. Tecnologías
-Kotlin · Jetpack Compose · Material 3 · MVVM · StateFlow · Navigation Compose · Room · **Retrofit + Gson + OkHttp** ·
-Coil · Google Maps Compose · Lottie · Coroutines · JUnit · **MockK** · JaCoCo ·
-**Spring Boot 3.5 (Web, Data JPA, Validation, Security con JWT)** · BCrypt · H2 · Mockito
+Kotlin · Jetpack Compose · Material 3 · MVVM · StateFlow · Navigation Compose · Room (KSP) · **Retrofit + Gson + OkHttp** ·
+Coil · Google Maps Compose · Lottie · Coroutines · **JUnit 4 (app) + MockK + kotlinx-coroutines-test** · JaCoCo ·
+**Spring Boot 3.5 (Web, Data JPA, Validation, Security con OAuth2 Resource Server JWT)** · BCrypt · H2 · **JUnit 5 + Mockito**

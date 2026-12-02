@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,8 +43,23 @@ public class VoucherService {
      * Emite un voucher: consulta cada oferta en ms-ofertas, descuenta su stock y guarda la compra.
      * Si falla una oferta o el guardado del voucher, devuelve el stock ya descontado (compensación).
      */
-    @Transactional
+    /**
+     * Emite un voucher: consulta cada oferta en ms-ofertas, descuenta su stock y guarda la compra.
+     * No abre transacción larga durante las llamadas HTTP; usa idempotencyKey para evitar duplicados
+     * y devuelve el stock descontado (incluyendo timeouts inciertos) si ocurre un error.
+     */
     public VoucherResponse crear(CrearVoucherRequest request, UsuarioActual comprador) {
+        String clave = request.idempotencyKey() != null && !request.idempotencyKey().isBlank()
+                ? request.idempotencyKey().trim()
+                : null;
+        if (clave != null) {
+            Voucher existente = repository.findByIdempotencyKey(clave).orElse(null);
+            if (existente != null) {
+                exigirDueno(existente, comprador);
+                return VoucherResponse.desde(existente);
+            }
+        }
+
         // si la misma oferta viene dos veces se suman sus cantidades
         Map<Long, Integer> cantidades = new LinkedHashMap<>();
         request.items().forEach(i -> cantidades.merge(i.ofertaId(), i.cantidad(), Integer::sum));
@@ -54,12 +70,32 @@ public class VoucherService {
         Map<Long, Integer> descontadas = new LinkedHashMap<>();
         try {
             for (Map.Entry<Long, Integer> e : cantidades.entrySet()) {
-                ofertasClient.descontarStock(e.getKey(), e.getValue());
-                descontadas.put(e.getKey(), e.getValue());
+                try {
+                    OfertaRemota actualizada = ofertasClient.descontarStock(e.getKey(), e.getValue());
+                    if (actualizada != null) ofertas.put(e.getKey(), actualizada);
+                    descontadas.put(e.getKey(), e.getValue());
+                } catch (cl.costostock.vouchers.exception.ServicioNoDisponibleException timeoutOError5xx) {
+                    // ante timeout o respuesta perdida, ms-ofertas pudo haber confirmado el descuento
+                    descontadas.put(e.getKey(), e.getValue());
+                    throw timeoutOError5xx;
+                }
             }
-            // saveAndFlush guarda de inmediato: si la base de datos lo rechaza, se alcanza a compensar
-            Voucher guardado = repository.saveAndFlush(armarVoucher(comprador.id(), cantidades, ofertas));
-            return VoucherResponse.desde(guardado);
+            Voucher nuevo = armarVoucher(comprador.id(), cantidades, ofertas);
+            nuevo.setIdempotencyKey(clave);
+            try {
+                Voucher guardado = repository.saveAndFlush(nuevo);
+                return VoucherResponse.desde(guardado);
+            } catch (DataIntegrityViolationException duplicado) {
+                if (clave != null) {
+                    Voucher existente = repository.findByIdempotencyKey(clave).orElse(null);
+                    if (existente != null) {
+                        compensar(descontadas);
+                        exigirDueno(existente, comprador);
+                        return VoucherResponse.desde(existente);
+                    }
+                }
+                throw duplicado;
+            }
         } catch (RuntimeException error) {
             compensar(descontadas);
             throw error;
@@ -97,14 +133,17 @@ public class VoucherService {
         return voucher;
     }
 
-    /** Cada persona ve solo lo suyo: el comprador, sus compras; la tienda, sus ventas; el administrador, todo. */
+    /** Cada persona ve solo lo suyo: el comprador, sus compras; la tienda, solo sus ítems; el administrador, todo. */
     @Transactional(readOnly = true)
     public List<VoucherResponse> listar(UsuarioActual usuario) {
-        List<Voucher> vouchers = switch (usuario.rol()) {
-            case "ADMIN" -> repository.findAll(Sort.by(Sort.Direction.DESC, "fecha"));
-            case "PROVEEDOR" -> repository.buscarPorProveedor(usuario.id());
-            default -> repository.findByUsuarioIdOrderByFechaDesc(usuario.id());
-        };
+        if ("PROVEEDOR".equals(usuario.rol())) {
+            return repository.buscarPorProveedor(usuario.id()).stream()
+                    .map(v -> VoucherResponse.desdeParaProveedor(v, usuario.id()))
+                    .toList();
+        }
+        List<Voucher> vouchers = usuario.esAdmin()
+                ? repository.findAll(Sort.by(Sort.Direction.DESC, "fecha"))
+                : repository.findByUsuarioIdOrderByFechaDesc(usuario.id());
         return vouchers.stream().map(VoucherResponse::desde).toList();
     }
 

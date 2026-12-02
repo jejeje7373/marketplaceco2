@@ -51,7 +51,7 @@ public class SeguridadConfig {
                         .requestMatchers(HttpMethod.POST, "/api/resenas", "/api/preguntas").hasRole("COMPRADOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/preguntas/*/estado").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/preguntas/*/respuesta").hasRole("PROVEEDOR")
-                        .anyRequest().authenticated())
+                        .anyRequest().hasAnyRole("COMPRADOR", "PROVEEDOR", "ADMIN", "PENDIENTE"))
                 .oauth2ResourceServer(servidor -> servidor
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolDelToken()))
                         .authenticationEntryPoint(sinToken)
@@ -77,11 +77,16 @@ public class SeguridadConfig {
     private static void responder(HttpServletResponse response, int codigo, String mensaje) throws IOException {
         response.setStatus(codigo);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("{\"error\":\"" + mensaje + "\"}");
+        String limpio = mensaje.replace("\\", "\\\\").replace("\"", "\\\"");
+        response.getWriter().write("{\"error\":\"" + limpio + "\"}");
     }
 
     private static SecretKey clave(String secreto) {
-        return new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        byte[] bytes = secreto == null ? new byte[0] : secreto.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            throw new IllegalStateException("jwt.secreto debe tener al menos 32 bytes para HS256");
+        }
+        return new SecretKeySpec(bytes, "HmacSHA256");
     }
 
     /** Comprueba la firma y el vencimiento de cada token. */

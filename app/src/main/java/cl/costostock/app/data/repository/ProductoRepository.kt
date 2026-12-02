@@ -74,8 +74,12 @@ class ProductoRepository(
      */
     suspend fun sincronizar(): Result<Int> = llamarApi {
         val remotas = ofertasApi.listar()
-        productoDao.upsertTodos(remotas.map { it.aEntidad() })
-        productoDao.eliminarExcepto(remotas.map { it.id })
+        if (remotas.isEmpty()) {
+            productoDao.borrarTodos()
+        } else {
+            productoDao.upsertTodos(remotas.map { it.aEntidad() })
+            productoDao.eliminarExcepto(remotas.map { it.id })
+        }
         remotas.size
     }
 
@@ -104,12 +108,14 @@ class ProductoRepository(
 
     /** PUT /api/ofertas/{id}: el proveedor cambia descripción, precio de oferta o stock. */
     suspend fun editar(producto: Producto, edicion: EdicionOferta): Result<Unit> = llamarApi {
+        val versionActual = runCatching { ofertasApi.obtener(producto.id).version }.getOrNull()
         val actualizada = ofertasApi.actualizar(
             producto.id,
             producto.aRequest().copy(
                 descripcion = edicion.descripcion.trim(),
                 precioOferta = edicion.precioOferta,
-                stock = edicion.stock
+                stock = edicion.stock,
+                version = versionActual
             )
         )
         productoDao.upsert(actualizada.aEntidad())

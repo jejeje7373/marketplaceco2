@@ -40,20 +40,24 @@ object Catalogos {
 
     /** Direcciones ficticias para autocompletar. Todas llevan numeración para pasar la validación. */
     val direccionesSugeridas = listOf(
-        DireccionSugerida("Av. Libertad 1150", "Viña del Mar"),
-        DireccionSugerida("Av. Libertad 500", "Viña del Mar"),
-        DireccionSugerida("San Martín 400", "Viña del Mar"),
-        DireccionSugerida("Av. Pedro Montt 2010", "Valparaíso"),
-        DireccionSugerida("Blanco 1131", "Valparaíso"),
-        DireccionSugerida("Av. Los Carrera 880", "Quilpué"),
-        DireccionSugerida("Av. Borgoño 21300", "Concón"),
-        DireccionSugerida("Av. Valparaíso 650", "Villa Alemana"),
-        DireccionSugerida("O'Higgins 220", "Quillota"),
-        DireccionSugerida("Av. Urmeneta 400", "Limache")
+        DireccionSugerida("Av. Libertad 1150", "Viña del Mar", Coordenada(-33.0126, -71.5495)),
+        DireccionSugerida("Av. Libertad 500", "Viña del Mar", Coordenada(-33.0189, -71.5515)),
+        DireccionSugerida("San Martín 400", "Viña del Mar", Coordenada(-33.0203, -71.5572)),
+        DireccionSugerida("Av. Pedro Montt 2010", "Valparaíso", Coordenada(-33.0472, -71.6127)),
+        DireccionSugerida("Blanco 1131", "Valparaíso", Coordenada(-33.0412, -71.6243)),
+        DireccionSugerida("Av. Los Carrera 880", "Quilpué", Coordenada(-33.0475, -71.4425)),
+        DireccionSugerida("Av. Borgoño 21300", "Concón", Coordenada(-32.9310, -71.5432)),
+        DireccionSugerida("Av. Valparaíso 650", "Villa Alemana", Coordenada(-33.0422, -71.3733)),
+        DireccionSugerida("O'Higgins 220", "Quillota", Coordenada(-32.8803, -71.2489)),
+        DireccionSugerida("Av. Urmeneta 400", "Limache", Coordenada(-32.9845, -71.2760))
     )
 
     fun esComunaDeLaRegion(comuna: String): Boolean = comuna in comunas
 }
 
 /** Dirección con su numeración y la comuna a la que pertenece. */
-data class DireccionSugerida(val direccion: String, val comuna: String)
+data class DireccionSugerida(
+    val direccion: String,
+    val comuna: String,
+    val coordenada: Coordenada? = null
+)

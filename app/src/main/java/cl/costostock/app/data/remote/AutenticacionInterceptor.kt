@@ -11,12 +11,19 @@ import okhttp3.Response
 class AutenticacionInterceptor(private val session: SessionManager) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val token = session.token ?: return chain.proceed(chain.request())
-        val peticion = chain.request().newBuilder()
-            .header("Authorization", "Bearer $token")
-            .build()
+        val request = chain.request()
+        val path = request.url.encodedPath
+        val esRutaPublica = path.endsWith("/api/auth/login") ||
+            path.endsWith("/api/auth/registro") ||
+            path == "/api/tiendas"
+        val token = if (esRutaPublica) null else session.token
+        val peticion = if (token != null) {
+            request.newBuilder().header("Authorization", "Bearer $token").build()
+        } else {
+            request
+        }
         val respuesta = chain.proceed(peticion)
-        if (respuesta.code == 401) session.cerrarSiEs(token)
+        if (respuesta.code == 401 && token != null) session.cerrarSiEs(token)
         return respuesta
     }
 }

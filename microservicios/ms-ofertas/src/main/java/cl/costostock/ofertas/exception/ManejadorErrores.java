@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -21,6 +22,12 @@ public class ManejadorErrores {
     @ExceptionHandler(ReglaNegocioException.class)
     public ResponseEntity<Map<String, Object>> reglaNegocio(ReglaNegocioException e) {
         return respuesta(HttpStatus.CONFLICT, e.getMessage(), null);
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> conflictoVersion(ObjectOptimisticLockingFailureException e) {
+        return respuesta(HttpStatus.CONFLICT,
+                "La oferta cambió mientras la editabas. Recarga e intenta de nuevo.", null);
     }
 
     @ExceptionHandler(SinPermisoException.class)

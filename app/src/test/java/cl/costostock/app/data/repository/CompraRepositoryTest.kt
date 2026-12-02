@@ -215,4 +215,43 @@ class CompraRepositoryTest {
         assertEquals(3, repo.carrito(1).first().single().cantidad)
         assertEquals(3, repo.cantidadEnCarrito(1).first())
     }
+
+    @Test
+    fun pagar_envia_idempotency_key_no_vacia() = runTest {
+        val enviado = slot<CrearVoucherDto>()
+        coEvery { carritoDao.obtenerItems(1) } returns listOf(Datos.carritoConProducto(cantidad = 1))
+        coEvery { api.crear(capture(enviado)) } returns Datos.voucherDto()
+        coEvery { compraDao.insertarCompra(any()) } returns 5
+
+        val resultado = repo.pagar(1, "4242")
+
+        assertTrue(resultado.isSuccess)
+        assertTrue(enviado.captured.idempotencyKey?.isNotBlank() == true)
+    }
+
+    @Test
+    fun sincronizar_ventas_proveedor_guarda_remotas_y_respeta_historial() = runTest {
+        coEvery { compraDao.obtenerCodigosDeProveedor(8) } returns listOf("CS-VIEJ-0001", "CS-HIST-0001")
+        coEvery { api.listar() } returns listOf(Datos.voucherDto(codigo = "CS-PROV-0001").copy(usuarioId = 0))
+        coEvery { compraDao.obtenerPorCodigo("CS-PROV-0001") } returns null
+        coEvery { compraDao.insertarCompra(any()) } returns 9L
+
+        val resultado = repo.sincronizarVentasProveedor(8)
+
+        assertEquals(1, resultado.getOrNull())
+        coVerify { compraDao.insertarCompra(any()) }
+        coVerify { compraDao.eliminarPorCodigo("CS-VIEJ-0001") }
+        coVerify(exactly = 0) { compraDao.eliminarPorCodigo("CS-HIST-0001") }
+    }
+
+    @Test
+    fun anular_cuando_no_existe_copia_local_termina_con_exito() = runTest {
+        coEvery { api.anular("CS-REM-0001") } returns retrofit2.Response.success(Unit)
+        coEvery { compraDao.obtenerPorCodigo("CS-REM-0001") } returns null
+
+        val resultado = repo.anular("CS-REM-0001")
+
+        assertTrue(resultado.isSuccess)
+        coVerify(exactly = 0) { compraDao.eliminarPorCodigo(any()) }
+    }
 }

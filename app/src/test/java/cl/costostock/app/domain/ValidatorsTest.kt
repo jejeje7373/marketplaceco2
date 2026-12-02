@@ -116,4 +116,14 @@ class ValidatorsTest {
         assertTrue(valido.esValido)
         assertNull(valido.error)
     }
+
+    @Test
+    fun limites_de_longitud_alineados_con_el_backend() {
+        assertFalse(Validators.nombre("A".repeat(81)).esValido)
+        assertFalse(Validators.email("a".repeat(116) + "@a.cl").esValido)
+        assertFalse(Validators.nombreComercial("C".repeat(81)).esValido)
+        assertFalse(Validators.direccion("Av. 1 " + "x".repeat(96)).esValido)
+        assertFalse(Validators.respuesta("r".repeat(301)).esValido)
+        assertFalse(Validators.password("Aa1" + "\uD83D\uDE00".repeat(20)).esValido)
+    }
 }

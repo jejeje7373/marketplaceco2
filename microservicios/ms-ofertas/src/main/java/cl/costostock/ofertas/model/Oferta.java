@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
@@ -66,6 +67,9 @@ public class Oferta {
 
     private long creadoEn;
 
+    @Version
+    private Long version;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getProveedorId() { return proveedorId; }
@@ -102,4 +106,6 @@ public class Oferta {
     public void setEstado(EstadoOferta estado) { this.estado = estado; }
     public long getCreadoEn() { return creadoEn; }
     public void setCreadoEn(long creadoEn) { this.creadoEn = creadoEn; }
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 }

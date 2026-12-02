@@ -35,4 +35,17 @@ public record VoucherResponse(
                                 i.getCantidad(), i.getPrecioUnitario(), i.getCo2Kg(), i.getPuntoRetiro()))
                         .toList());
     }
+
+    /** Filtra ítems y oculta el usuarioId comprador para que un proveedor vea solo sus ventas. */
+    public static VoucherResponse desdeParaProveedor(Voucher v, Long proveedorId) {
+        List<Item> propios = v.getItems().stream()
+                .filter(i -> proveedorId.equals(i.getProveedorId()))
+                .map(i -> new Item(i.getOfertaId(), i.getProveedorId(), i.getNombreProducto(),
+                        i.getCantidad(), i.getPrecioUnitario(), i.getCo2Kg(), i.getPuntoRetiro()))
+                .toList();
+        int totalPropio = propios.stream().mapToInt(i -> i.precioUnitario() * i.cantidad()).sum();
+        double co2Propio = propios.stream().mapToDouble(Item::co2Kg).sum();
+        return new VoucherResponse(
+                v.getId(), v.getCodigo(), 0L, v.getFecha(), totalPropio, co2Propio, v.getEstado(), propios);
+    }
 }

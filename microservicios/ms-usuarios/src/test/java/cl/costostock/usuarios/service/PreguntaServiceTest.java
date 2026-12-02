@@ -80,6 +80,14 @@ class PreguntaServiceTest {
     }
 
     @Test
+    void no_se_puede_preguntar_por_una_oferta_expirada() {
+        when(ofertasClient.obtener(4L)).thenReturn(new OfertaRemota(4L, 8L, "APROBADA", 1L));
+
+        assertThrows(ReglaNegocioException.class, () -> service.preguntar(PREGUNTA, CAMILA));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void solo_la_tienda_de_la_oferta_puede_responder() {
         hay(EstadoPregunta.APROBADA);
         when(repository.save(any(Pregunta.class))).thenAnswer(inv -> inv.getArgument(0));

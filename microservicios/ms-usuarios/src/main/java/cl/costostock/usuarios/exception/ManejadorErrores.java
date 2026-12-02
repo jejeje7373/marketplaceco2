@@ -2,6 +2,7 @@ package cl.costostock.usuarios.exception;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -21,6 +22,11 @@ public class ManejadorErrores {
     @ExceptionHandler(ReglaNegocioException.class)
     public ResponseEntity<Map<String, Object>> reglaNegocio(ReglaNegocioException e) {
         return respuesta(HttpStatus.CONFLICT, e.getMessage(), null);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> conflictoRegistro(DataIntegrityViolationException e) {
+        return respuesta(HttpStatus.CONFLICT, "Los datos ya fueron registrados por otra operación concurrente", null);
     }
 
     @ExceptionHandler(CredencialesInvalidasException.class)

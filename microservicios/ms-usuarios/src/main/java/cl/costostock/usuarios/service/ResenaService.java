@@ -11,6 +11,7 @@ import cl.costostock.usuarios.repository.ResenaRepository;
 import cl.costostock.usuarios.seguridad.UsuarioActual;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Calificaciones de las tiendas. Solo puede calificar quien compró en ellas. */
 @Service
@@ -35,6 +36,7 @@ public class ResenaService {
      * Debe estar retirada: si no, se podría comprar, calificar y anular para inflar las estrellas.
      * Si ya la había calificado, cambia las estrellas en vez de crear otra reseña.
      */
+    @Transactional
     public ResenaResponse calificar(ResenaRequest request, UsuarioActual usuario, String token) {
         VoucherRemoto voucher = vouchersClient.obtener(request.codigoVoucher(), token);
         if (!usuario.id().equals(voucher.usuarioId()) || !voucher.incluyeTienda(request.proveedorId())) {

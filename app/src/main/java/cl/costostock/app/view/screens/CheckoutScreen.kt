@@ -97,12 +97,16 @@ fun CheckoutScreen(
                         Text(String.format(java.util.Locale.US, "%.1f km (línea recta)", estado.distanciaKm), fontWeight = FontWeight.SemiBold)
                     }
                     Row {
-                        Text("Gasto CO₂ transporte", modifier = Modifier.weight(1f), color = BadgeRed)
-                        Text("+ ${estado.co2TransporteKg.formatoKg()}", color = BadgeRed, fontWeight = FontWeight.SemiBold)
+                        Text("CO₂ evitado (productos)", modifier = Modifier.weight(1f), color = EcoGreen)
+                        Text(estado.co2Total.formatoKg(), color = EcoGreen, fontWeight = FontWeight.SemiBold)
                     }
                     Row {
-                        Text("CO₂ evitado", modifier = Modifier.weight(1f), color = EcoGreen)
-                        Text(estado.co2Total.formatoKg(), color = EcoGreen, fontWeight = FontWeight.SemiBold)
+                        Text("Gasto CO₂ traslado", modifier = Modifier.weight(1f), color = BadgeRed)
+                        Text("- ${estado.co2TransporteKg.formatoKg()}", color = BadgeRed, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row {
+                        Text("Balance neto CO₂", modifier = Modifier.weight(1f), color = EcoGreen, fontWeight = FontWeight.Bold)
+                        Text(estado.co2Neto.formatoKg(), color = EcoGreen, fontWeight = FontWeight.Bold)
                     }
                     Row {
                         Text("Total a pagar", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)

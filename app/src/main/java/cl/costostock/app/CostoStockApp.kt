@@ -18,8 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
-import java.io.File
 
 class CostoStockApp : Application() {
 
@@ -28,18 +26,8 @@ class CostoStockApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        configurarMapa()
         container = AppContainer(this)
         container.poblarDatosIniciales()
-    }
-
-    /** OpenStreetMap exige identificar la app y guardamos la caché de mapas en la carpeta privada. */
-    private fun configurarMapa() {
-        Configuration.getInstance().apply {
-            userAgentValue = packageName
-            osmdroidBasePath = File(cacheDir, "osmdroid")
-            osmdroidTileCache = File(osmdroidBasePath, "tiles")
-        }
     }
 }
 

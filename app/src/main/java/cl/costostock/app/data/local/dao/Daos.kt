@@ -76,6 +76,9 @@ interface ProductoDao {
     @Query("DELETE FROM productos WHERE id NOT IN (:ids)")
     suspend fun eliminarExcepto(ids: List<Long>)
 
+    @Query("DELETE FROM productos")
+    suspend fun borrarTodos()
+
     @Query("DELETE FROM productos WHERE id = :id")
     suspend fun eliminar(id: Long)
 
@@ -149,6 +152,13 @@ interface CompraDao {
 
     @Query("SELECT codigoVoucher FROM compras WHERE usuarioId = :usuarioId")
     suspend fun obtenerCodigos(usuarioId: Long): List<String>
+
+    @Query(
+        """SELECT DISTINCT c.codigoVoucher FROM compras c
+           INNER JOIN compra_items ci ON ci.compraId = c.id
+           WHERE ci.proveedorId = :proveedorId"""
+    )
+    suspend fun obtenerCodigosDeProveedor(proveedorId: Long): List<String>
 
     @Query("SELECT * FROM compras WHERE codigoVoucher = :codigo LIMIT 1")
     suspend fun obtenerPorCodigo(codigo: String): CompraEntity?

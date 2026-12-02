@@ -103,7 +103,7 @@ class RegistroViewModel(private val authRepository: AuthRepository) : ViewModel(
     /** Al elegir otra dirección se descarta el punto anterior, porque ya no corresponde. */
     fun onSugerenciaElegida(sugerencia: DireccionSugerida) = _uiState.update {
         it.copy(
-            ubicacionTienda = null,
+            ubicacionTienda = sugerencia.coordenada,
             direccionTienda = it.direccionTienda.conValor(sugerencia.direccion, Validators::direccion),
             comunaTienda = it.comunaTienda.conValor(sugerencia.comuna, Validators::comunaRegion)
         )

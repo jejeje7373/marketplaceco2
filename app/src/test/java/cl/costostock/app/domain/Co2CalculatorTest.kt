@@ -39,4 +39,11 @@ class Co2CalculatorTest {
         assertTrue("distancia: $km", km in 5.0..7.0)
         assertEquals(0.0, Geo.distanciaKm(vina, vina), 0.0001)
     }
+
+    @Test
+    fun transporte_en_auto_proporcional_y_no_negativo() {
+        assertEquals(0.24, Co2Calculator.co2TransporteAuto(2.0), 0.0001)
+        assertEquals(0.0, Co2Calculator.co2TransporteAuto(0.0), 0.0001)
+        assertTrue(runCatching { Co2Calculator.co2TransporteAuto(-1.0) }.exceptionOrNull() is IllegalArgumentException)
+    }
 }

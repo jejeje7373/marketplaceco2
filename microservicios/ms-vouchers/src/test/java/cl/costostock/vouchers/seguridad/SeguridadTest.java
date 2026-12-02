@@ -113,10 +113,41 @@ class SeguridadTest {
     }
 
     @Test
-    void el_token_interno_tiene_el_rol_servicio_y_dura_poco() {
-        Jwt interno = decoder.decode(tokenInterno.crear());
+    void el_token_interno_tiene_el_rol_servicio_y_dura_poco() throws Exception {
+        String bruto = tokenInterno.crear();
+        Jwt interno = decoder.decode(bruto);
 
         assertEquals("SERVICIO", interno.getClaimAsString("rol"));
         assertTrue(interno.getExpiresAt().isBefore(Instant.now().plusSeconds(61)));
+        // El token SERVICIO no debe poder consultar vouchers ni provocar HTTP 500
+        mvc.perform(get("/api/vouchers").header("Authorization", "Bearer " + bruto))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/vouchers/CS-ABCD-0001").header("Authorization", "Bearer " + bruto))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void un_proveedor_en_listar_solo_ve_sus_propios_items_y_no_el_id_del_comprador() throws Exception {
+        when(ofertasClient.obtener(1L)).thenReturn(
+                new OfertaRemota(1L, 8L, "Pan integral", 990, 30, "Av. Libertad 1150", "Viña del Mar", 2.5));
+        when(ofertasClient.obtener(6L)).thenReturn(
+                new OfertaRemota(6L, 9L, "Audífonos", 12000, 10, "Av. Libertad 500", "Viña del Mar", 30.0));
+
+        String cuerpo = "{\"items\":[{\"ofertaId\":1,\"cantidad\":1},{\"ofertaId\":6,\"cantidad\":1}]}";
+        String creado = mvc.perform(post("/api/vouchers").contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo).header("Authorization", token(1, "COMPRADOR")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String codigo = objectMapper.readTree(creado).get("codigo").asText();
+
+        mvc.perform(get("/api/vouchers").header("Authorization", token(8, "PROVEEDOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].usuarioId").value(0))
+                .andExpect(jsonPath("$[0].total").value(990))
+                .andExpect(jsonPath("$[0].items.length()").value(1))
+                .andExpect(jsonPath("$[0].items[0].proveedorId").value(8));
+
+        mvc.perform(delete("/api/vouchers/" + codigo).header("Authorization", token(1, "COMPRADOR")))
+                .andExpect(status().isNoContent());
     }
 }

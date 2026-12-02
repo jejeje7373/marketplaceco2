@@ -2,9 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Conexión a internet (imágenes de las ofertas) -->
+    <!-- Conexión a internet (microservicios, API de clima, Google Maps e imágenes) -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- El mapa (OpenStreetMap) revisa si hay conexión antes de descargar los mosaicos -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Recurso nativo: GPS para ordenar ofertas por cercanía y fijar el punto de retiro -->
@@ -52,10 +51,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Google Maps API Key -->
+        <!-- Google Maps API Key (puede sobreescribirse con MAPS_API_KEY en local.properties) -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyCR5On99M8Z8GTNFDeFUqwLDDa_00dGKCI" />
+            android:value="${MAPS_API_KEY}" />
 
         <!-- Comparte de forma segura el archivo donde la cámara guarda la foto -->
         <provider

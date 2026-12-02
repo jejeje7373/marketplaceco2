@@ -32,6 +32,7 @@ object Validators {
         return when {
             v.isEmpty() -> ValidationResult.error("Ingresa tu nombre")
             v.length < 3 -> ValidationResult.error("Debe tener al menos 3 caracteres")
+            v.length > 80 -> ValidationResult.error("Máximo 80 caracteres")
             !regexNombre.matches(v) -> ValidationResult.error("Solo se permiten letras y espacios")
             else -> ValidationResult.OK
         }
@@ -41,6 +42,7 @@ object Validators {
         val v = valor.trim()
         return when {
             v.isEmpty() -> ValidationResult.error("Ingresa tu correo")
+            v.length > 120 -> ValidationResult.error("Máximo 120 caracteres")
             !regexEmail.matches(v) -> ValidationResult.error("Formato de correo inválido (ej: nombre@correo.cl)")
             else -> ValidationResult.OK
         }
@@ -54,6 +56,8 @@ object Validators {
         valor.isEmpty() -> ValidationResult.error("Ingresa una contraseña")
         valor.length < 8 -> ValidationResult.error("Mínimo 8 caracteres")
         valor.length > 64 -> ValidationResult.error("Máximo 64 caracteres")
+        valor.toByteArray(Charsets.UTF_8).size > 72 ->
+            ValidationResult.error("Máximo 72 bytes UTF-8")
         valor.none { it.isUpperCase() } -> ValidationResult.error("Debe incluir al menos una mayúscula")
         valor.none { it.isDigit() } -> ValidationResult.error("Debe incluir al menos un número")
         else -> ValidationResult.OK
@@ -105,6 +109,7 @@ object Validators {
         return when {
             v.isEmpty() -> ValidationResult.error("Ingresa el nombre de tu comercio")
             v.length < 3 -> ValidationResult.error("Debe tener al menos 3 caracteres")
+            v.length > 80 -> ValidationResult.error("Máximo 80 caracteres")
             else -> ValidationResult.OK
         }
     }
@@ -203,6 +208,7 @@ object Validators {
         return when {
             v.isEmpty() -> ValidationResult.error("Ingresa la dirección del punto de retiro")
             v.length < 5 -> ValidationResult.error("Dirección demasiado corta")
+            v.length > 100 -> ValidationResult.error("Máximo 100 caracteres")
             !v.any { it.isDigit() } -> ValidationResult.error("Incluye la numeración (ej: Av. Libertad 1234)")
             else -> ValidationResult.OK
         }
@@ -234,6 +240,7 @@ object Validators {
         return when {
             v.isEmpty() -> ValidationResult.error("Escribe una respuesta")
             v.length < 2 -> ValidationResult.error("Respuesta demasiado corta")
+            v.length > 300 -> ValidationResult.error("Máximo 300 caracteres")
             else -> ValidationResult.OK
         }
     }

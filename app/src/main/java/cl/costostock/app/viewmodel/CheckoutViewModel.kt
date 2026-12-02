@@ -7,6 +7,7 @@ import cl.costostock.app.data.repository.CompraRepository
 import cl.costostock.app.domain.validation.CampoForm
 import cl.costostock.app.domain.validation.Validators
 import cl.costostock.app.domain.Geo
+import cl.costostock.app.domain.co2.Co2Calculator
 import cl.costostock.app.model.Coordenada
 import cl.costostock.app.model.ItemCarrito
 import cl.costostock.app.nativo.NotificacionHelper
@@ -38,11 +39,11 @@ data class CheckoutUiState(
     val items: List<ItemCarrito> = emptyList(),
     val form: FormPago = FormPago(),
     val distanciaKm: Double = 3.5,
-    val co2TransporteKg: Double = 3.5 * 0.12
+    val co2TransporteKg: Double = Co2Calculator.co2TransporteAuto(3.5)
 ) {
     val total: Int get() = items.sumOf { it.subtotal }
     val co2Total: Double get() = items.sumOf { it.co2Kg }
-    val co2Neto: Double get() = co2Total - co2TransporteKg
+    val co2Neto: Double get() = (co2Total - co2TransporteKg).coerceAtLeast(0.0)
 }
 
 /** Pasarela de pago simulada: valida la tarjeta de prueba y emite el voucher. */
@@ -69,7 +70,7 @@ class CheckoutViewModel(
         } else {
             3.5
         }
-        val co2Transporte = distancia * 0.12
+        val co2Transporte = Co2Calculator.co2TransporteAuto(distancia)
         CheckoutUiState(items, f, distancia, co2Transporte)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckoutUiState())

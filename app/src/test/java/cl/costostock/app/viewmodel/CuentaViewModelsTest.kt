@@ -143,6 +143,10 @@ class CuentaViewModelsTest {
         assertEquals("Blanco 1131", vm.uiState.value.direccionTienda.valor)
         assertNull(vm.uiState.value.direccionTienda.error)
         assertEquals("Valparaíso", vm.uiState.value.comunaTienda.valor)
+
+        val sugeridaConCoordenada = cl.costostock.app.model.Catalogos.direccionesSugeridas.first()
+        vm.onSugerenciaElegida(sugeridaConCoordenada)
+        assertEquals(sugeridaConCoordenada.coordenada, vm.uiState.value.ubicacionTienda)
     }
 
     @Test

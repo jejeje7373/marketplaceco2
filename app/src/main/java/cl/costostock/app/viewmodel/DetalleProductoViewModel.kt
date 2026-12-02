@@ -63,6 +63,7 @@ data class DetalleUiState(
     val preguntasDisponibles: Int get() = (Validators.MAX_PREGUNTAS_POR_PRODUCTO - preguntasRealizadas).coerceAtLeast(0)
     val co2Seleccion: Double
         get() = producto?.let { Co2Calculator.co2Evitado(it.co2PorUnidadKg, form.cantidad) } ?: 0.0
+    val kmAutoEquivalentes: Int get() = Co2Calculator.kmEnAutoEquivalentes(co2Seleccion)
 }
 
 /** Clima del punto de retiro (API externa Open-Meteo). */

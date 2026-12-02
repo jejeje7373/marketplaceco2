@@ -41,13 +41,13 @@ public class OfertasClient {
     }
 
     /** PATCH /api/ofertas/{id}/stock/descontar */
-    public void descontarStock(Long ofertaId, int cantidad) {
-        llamar(() -> restClient.patch()
+    public OfertaRemota descontarStock(Long ofertaId, int cantidad) {
+        return llamar(() -> restClient.patch()
                 .uri("/api/ofertas/{id}/stock/descontar", ofertaId)
                 .headers(h -> h.setBearerAuth(tokenInterno.crear()))
                 .body(Map.of("cantidad", cantidad))
                 .retrieve()
-                .toBodilessEntity());
+                .body(OfertaRemota.class));
     }
 
     /** PATCH /api/ofertas/stock/reponer: ms-ofertas repone todas las ofertas o ninguna. */

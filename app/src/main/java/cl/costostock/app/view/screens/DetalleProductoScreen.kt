@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import cl.costostock.app.domain.co2.Co2Calculator
 import cl.costostock.app.model.Coordenada
 import cl.costostock.app.model.EstadoPublicacion
 import cl.costostock.app.model.Pregunta
@@ -159,7 +158,7 @@ fun DetalleProductoScreen(
                     Cabecera(producto)
                     TarjetaVendedor(estado, onClick = { onTienda(producto.proveedorId) })
                     if (estado.esComprador) SeccionCompra(estado, viewModel)
-                    TarjetaCo2(producto, estado.form.cantidad)
+                    TarjetaCo2(estado.form.cantidad, estado.co2Seleccion, estado.kmAutoEquivalentes)
                     TarjetaRetiro(producto)
                     TarjetaClima(estado.clima, onReintentar = { viewModel.cargarClima(producto) })
                     Text("Descripción", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -280,8 +279,7 @@ private fun SeccionCompra(estado: DetalleUiState, viewModel: DetalleProductoView
 }
 
 @Composable
-private fun TarjetaCo2(producto: Producto, cantidad: Int) {
-    val kg = Co2Calculator.co2Evitado(producto.co2PorUnidadKg, cantidad)
+private fun TarjetaCo2(cantidad: Int, kg: Double, kmEquivalentes: Int) {
     Card(colors = CardDefaults.cardColors(containerColor = EcoGreenLight), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -298,7 +296,7 @@ private fun TarjetaCo2(producto: Producto, cantidad: Int) {
                     color = EcoGreen, fontSize = 14.sp
                 )
                 Text(
-                    "≈ ${Co2Calculator.kmEnAutoEquivalentes(kg)} km en auto que no se emiten",
+                    "≈ $kmEquivalentes km en auto que no se emiten",
                     color = EcoGreen.copy(alpha = 0.8f), fontSize = 12.sp
                 )
             }

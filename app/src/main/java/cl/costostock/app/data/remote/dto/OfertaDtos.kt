@@ -24,7 +24,8 @@ data class OfertaDto(
     val imagen: String?,
     val co2PorUnidadKg: Double,
     val estado: String,
-    val creadoEn: Long
+    val creadoEn: Long,
+    val version: Long? = null
 )
 
 /**
@@ -44,7 +45,8 @@ data class OfertaRequestDto(
     val latitud: Double,
     val longitud: Double,
     val imagen: String,
-    val co2PorUnidadKg: Double
+    val co2PorUnidadKg: Double,
+    val version: Long? = null
 )
 
 /** Cuerpo de PATCH /api/ofertas/{id}/estado. */

@@ -35,10 +35,14 @@ public class PreguntaService {
         return repository.findByEstadoOrUsuarioIdOrderByFechaAsc(EstadoPregunta.APROBADA, usuario.id());
     }
 
+    @Transactional
     public Pregunta preguntar(PreguntaRequest request, UsuarioActual usuario) {
         OfertaRemota oferta = ofertasClient.obtener(request.ofertaId());
         if (!"APROBADA".equals(oferta.estado())) {
             throw new ReglaNegocioException("Esta oferta no está disponible");
+        }
+        if (oferta.vigenciaHasta() != null && oferta.vigenciaHasta() <= System.currentTimeMillis()) {
+            throw new ReglaNegocioException("Esta oferta ya expiró");
         }
         int realizadas = repository.countByOfertaIdAndUsuarioIdAndEstadoNot(
                 oferta.id(), usuario.id(), EstadoPregunta.RECHAZADA);

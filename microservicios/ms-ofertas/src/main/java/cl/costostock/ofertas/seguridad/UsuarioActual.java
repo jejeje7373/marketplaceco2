@@ -1,13 +1,18 @@
 package cl.costostock.ofertas.seguridad;
 
+import cl.costostock.ofertas.exception.SinPermisoException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /** Quién hace la petición, según su token. No se usa lo que diga el cuerpo de la petición. */
 public record UsuarioActual(Long id, String nombre, String rol) {
 
     public static UsuarioActual desde(Jwt token) {
-        return new UsuarioActual(Long.valueOf(token.getSubject()),
-                token.getClaimAsString("nombre"), token.getClaimAsString("rol"));
+        try {
+            return new UsuarioActual(Long.valueOf(token.getSubject()),
+                    token.getClaimAsString("nombre"), token.getClaimAsString("rol"));
+        } catch (NumberFormatException | NullPointerException e) {
+            throw new SinPermisoException("El token no corresponde a un usuario");
+        }
     }
 
     public boolean esAdmin() {

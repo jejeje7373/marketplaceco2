@@ -22,6 +22,7 @@ import cl.costostock.app.model.EstadoVoucher
 import cl.costostock.app.model.ItemCarrito
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 /**
  * Carrito (solo local, en Room) y compras.
@@ -84,9 +85,13 @@ class CompraRepository(
             return Result.failure(IllegalStateException("La oferta de ${it.producto.nombre} ya expiró"))
         }
 
+        val idempotencyKey = UUID.randomUUID().toString()
         val voucher = llamarApi {
             vouchersApi.crear(
-                CrearVoucherDto(items.map { ItemVoucherRequestDto(it.producto.id, it.item.cantidad) })
+                CrearVoucherDto(
+                    items = items.map { ItemVoucherRequestDto(it.producto.id, it.item.cantidad) },
+                    idempotencyKey = idempotencyKey
+                )
             )
         }.getOrElse { return Result.failure(it) }
 
@@ -107,8 +112,24 @@ class CompraRepository(
      */
     suspend fun sincronizarVouchers(usuarioId: Long): Result<Int> = llamarApi {
         // se leen antes de consultar, para no borrar una compra que se haga mientras tanto
-        val codigosLocales = compraDao.obtenerCodigos(usuarioId)
-        val remotos = vouchersApi.listar().filter { it.usuarioId == usuarioId }
+        sincronizarLista(
+            codigosLocales = compraDao.obtenerCodigos(usuarioId),
+            remotos = vouchersApi.listar().filter { it.usuarioId == usuarioId }
+        )
+    }
+
+    /**
+     * Sincroniza desde ms-vouchers las ventas que incluyen productos de [proveedorId],
+     * para reflejar en el panel compras y anulaciones realizadas de forma remota.
+     */
+    suspend fun sincronizarVentasProveedor(proveedorId: Long): Result<Int> = llamarApi {
+        sincronizarLista(
+            codigosLocales = compraDao.obtenerCodigosDeProveedor(proveedorId),
+            remotos = vouchersApi.listar().filter { v -> v.items.any { it.proveedorId == proveedorId } }
+        )
+    }
+
+    private suspend fun sincronizarLista(codigosLocales: List<String>, remotos: List<VoucherDto>): Int {
         remotos.forEach { v ->
             val local = compraDao.obtenerPorCodigo(v.codigo)
             if (local == null) guardarCopiaLocal(v, ultimos4Tarjeta = "----")
@@ -118,7 +139,7 @@ class CompraRepository(
         codigosLocales
             .filter { it !in codigosRemotos && !it.startsWith(DatosDePrueba.PREFIJO_HISTORIAL) }
             .forEach { compraDao.eliminarPorCodigo(it) }
-        remotos.size
+        return remotos.size
     }
 
     /** PATCH /api/vouchers/{codigo}/estado: el comprador confirma que retiró sus productos. */
@@ -130,8 +151,7 @@ class CompraRepository(
     /** DELETE /api/vouchers/{codigo}: anula la compra; el servidor devuelve el stock a ms-ofertas. */
     suspend fun anular(codigo: String): Result<Unit> = llamarApi {
         vouchersApi.anular(codigo).exigirExito()
-        val local = compraDao.obtenerPorCodigo(codigo)
-            ?: throw ErrorRemoto("El voucher $codigo no está en este teléfono")
+        val local = compraDao.obtenerPorCodigo(codigo) ?: return@llamarApi
         transaccion.ejecutar {
             compraDao.obtenerItems(local.id).forEach { productoDao.reponerStock(it.productoId, it.cantidad) }
             compraDao.eliminarPorCodigo(codigo)

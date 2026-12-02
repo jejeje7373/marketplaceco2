@@ -32,6 +32,40 @@ public class OfertaService {
         return repository.findAll(Sort.by("id"));
     }
 
+    /** Restringe ofertas no aprobadas al administrador y al proveedor dueño. */
+    public List<Oferta> listar(EstadoOferta estado, Long proveedorId, UsuarioActual usuario) {
+        if (usuario != null && usuario.esAdmin()) {
+            return listar(estado, proveedorId);
+        }
+        if (usuario != null && "PROVEEDOR".equals(usuario.rol())) {
+            if (proveedorId != null) {
+                List<Oferta> deTienda = repository.findByProveedorIdOrderByCreadoEnDesc(proveedorId);
+                return proveedorId.equals(usuario.id())
+                        ? deTienda
+                        : deTienda.stream().filter(o -> o.getEstado() == EstadoOferta.APROBADA).toList();
+            }
+            if (estado != null) {
+                return estado == EstadoOferta.APROBADA
+                        ? repository.findByEstadoOrderByVigenciaHastaAsc(EstadoOferta.APROBADA)
+                        : repository.findByProveedorIdOrderByCreadoEnDesc(usuario.id()).stream()
+                                .filter(o -> o.getEstado() == estado)
+                                .toList();
+            }
+            return repository.findAll(Sort.by("id")).stream()
+                    .filter(o -> o.getEstado() == EstadoOferta.APROBADA || o.getProveedorId().equals(usuario.id()))
+                    .toList();
+        }
+        if (proveedorId != null) {
+            return repository.findByProveedorIdOrderByCreadoEnDesc(proveedorId).stream()
+                    .filter(o -> o.getEstado() == EstadoOferta.APROBADA)
+                    .toList();
+        }
+        if (estado != null && estado != EstadoOferta.APROBADA) {
+            return List.of();
+        }
+        return repository.findByEstadoOrderByVigenciaHastaAsc(EstadoOferta.APROBADA);
+    }
+
     public Oferta obtener(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la oferta " + id));
@@ -56,6 +90,10 @@ public class OfertaService {
     @Transactional
     public Oferta actualizar(Long id, OfertaRequest request, UsuarioActual tienda) {
         Oferta oferta = obtenerPropia(id, tienda);
+        if (request.version() != null && oferta.getVersion() != null
+                && !request.version().equals(oferta.getVersion())) {
+            throw new ReglaNegocioException("La oferta cambió mientras la editabas. Recarga e intenta de nuevo.");
+        }
         validarPrecios(request);
         validarUbicacion(request);
         // se puede editar una oferta que ya venció, pero no ponerle una nueva fecha pasada

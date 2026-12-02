@@ -14,6 +14,8 @@ public interface VoucherRepository extends JpaRepository<Voucher, Long> {
 
     Optional<Voucher> findByCodigo(String codigo);
 
+    Optional<Voucher> findByIdempotencyKey(String idempotencyKey);
+
     /**
      * Busca el voucher y bloquea su fila hasta terminar la transacción, para que dos solicitudes
      * no puedan anularlo o retirarlo al mismo tiempo.

@@ -1,5 +1,6 @@
 package cl.costostock.usuarios.client;
 
+import cl.costostock.usuarios.exception.RecursoNoEncontradoException;
 import cl.costostock.usuarios.exception.ServicioNoDisponibleException;
 import cl.costostock.usuarios.exception.SinPermisoException;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,6 +29,8 @@ public class VouchersClient {
                     .headers(h -> h.setBearerAuth(token))
                     .retrieve()
                     .body(VoucherRemoto.class);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new RecursoNoEncontradoException("No existe el voucher " + codigo);
         } catch (HttpClientErrorException e) {
             throw new SinPermisoException("Solo puedes calificar tus propias compras");
         } catch (RestClientException e) {

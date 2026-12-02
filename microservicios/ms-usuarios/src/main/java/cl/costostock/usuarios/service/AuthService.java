@@ -34,6 +34,9 @@ public class AuthService {
     }
 
     public SesionResponse login(LoginRequest request) {
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES_BCRYPT) {
+            throw new CredencialesInvalidasException("Correo o contraseña incorrectos");
+        }
         Usuario usuario = repository.findByEmail(normalizar(request.email())).orElse(null);
         if (usuario == null || !passwordEncoder.matches(request.password(), usuario.getPasswordHash())) {
             // el mismo mensaje en ambos casos, para no revelar qué correos están registrados

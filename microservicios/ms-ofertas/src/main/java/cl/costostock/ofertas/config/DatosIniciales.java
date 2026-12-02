@@ -27,7 +27,7 @@ public class DatosIniciales implements CommandLineRunner {
     private static final Map<String, Double> CO2 = Map.of(
             "Alimentos", 2.5, "Despensa", 1.8, "Hogar y Muebles", 25.0,
             "Juguetería y Bebés", 4.0, "Limpieza", 1.2, "Mascotas", 3.0,
-            "Moda y Calzado", 8.0, "Tecnología", 30.0);
+            "Moda y Calzado", 8.0, "Tecnología", 30.0, "Otros", 2.0);
 
     private record Tienda(long id, String nombre, String direccion, String comuna, double lat, double lon) {
     }
