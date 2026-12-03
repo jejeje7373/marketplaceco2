@@ -13,5 +13,7 @@
         <domain includeSubdomains="false">127.0.0.1</domain>
         <!-- teléfono físico en la misma red Wi-Fi: agregar aquí la IP del computador, por ejemplo: -->
         <domain includeSubdomains="false">192.168.1.100</domain>
+        <!-- instancia EC2 CostoStock en us-east-2 (Elastic IP fija) -->
+        <domain includeSubdomains="false">18.119.247.25</domain>
     </domain-config>
 </network-security-config>

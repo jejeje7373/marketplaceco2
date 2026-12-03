@@ -12,10 +12,9 @@ fun propiedades(nombre: String) = Properties().apply {
     rootProject.file(nombre).takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-// Dirección del computador donde corren los microservicios.
-// 10.0.2.2 es el "localhost" del computador visto desde el emulador de Android.
-// Para un teléfono físico: agregar costostock.api.host=<IP del computador> en local.properties.
-val hostApi: String = propiedades("local.properties").getProperty("costostock.api.host", "10.0.2.2")
+// Dirección del servidor donde corren los microservicios (por defecto: Elastic IP en AWS EC2 us-east-2).
+// Para entorno local en emulador: agregar costostock.api.host=10.0.2.2 en local.properties.
+val hostApi: String = propiedades("local.properties").getProperty("costostock.api.host", "18.119.247.25")
 
 // Datos de la llave de firma (keystore.properties + keystore/costostock-release.jks)
 val firma = propiedades("keystore.properties")

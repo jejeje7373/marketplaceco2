@@ -253,7 +253,7 @@ CREATE DATABASE costostock_usuarios;
 3. En el emulador, fijar la ubicación en Viña del Mar (`-33.0150, -71.5502`) en *Extended controls → Location*.
    Así se ordenan por cercanía y se aplica el radio. Con otra ubicación se muestran todas, con un aviso.
 
-La app se conecta a `http://10.0.2.2`, puertos 8081, 8082 y 8083 (10.0.2.2 es el computador visto desde el emulador).
+Por defecto la app se conecta a los microservicios desplegados en AWS EC2 (`http://18.119.247.25`, puertos 8081, 8082 y 8083). Para apuntar a los microservicios locales desde el emulador, agregar `costostock.api.host=10.0.2.2` en `local.properties`.
 
 **Teléfono físico (no probado):** agregar `costostock.api.host=<IP del computador>` en `local.properties` y esa IP en
 `app/src/main/res/xml/network_security_config.xml`. Luego, volver a compilar la app, conectar el teléfono a la misma red
