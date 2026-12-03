@@ -105,8 +105,7 @@ el servidor). El pago es simulado: los datos de la tarjeta se validan solo en la
 4. Quién publica, compra, pregunta o califica **se obtiene del token**, no de lo que envía la app. Por eso nadie puede
    modificar las ofertas de otra tienda ni ver, retirar o anular el voucher de otra persona.
 5. `ms-vouchers` modifica el stock al vender o anular usando `/stock/descontar` y `/stock/reponer` con un token interno
-   (`SERVICIO`, vigencia de un minuto), mientras la tienda dueña actualiza sus propios datos y stock vía `PUT /api/ofertas/{id}`
-   protegido por `@Version`.
+   (`SERVICIO`, vigencia de un minuto), mientras la tienda dueña actualiza sus propios datos y stock vía `PUT /api/ofertas/{id}`.
 6. Una tienda sin aprobar recibe el rol `PENDIENTE` y no puede publicar. Al abrir la app o la pestaña Publicar por primera
    vez, el token se renueva y toma el rol actual.
 
@@ -167,8 +166,9 @@ No guarda nada en Room ni toca los microservicios.
 **Stock con operaciones simultáneas:**
 - **Vender:** una sola instrucción SQL revisa y descuenta el stock para no vender más unidades de las que hay; el cliente
   envía `idempotencyKey` (UUID) ante reintentos y los fallos o tiempos de espera agotados compensan las reservas previas.
-- **Editar y cambiar estado:** `PUT /api/ofertas/{id}` usa bloqueo optimista con `@Version` (responde `409` ante conflictos)
-  y el cambio de estado (`@DynamicUpdate`) actualiza solo las columnas modificadas.
+- **Editar y cambiar estado:** `PUT /api/ofertas/{id}` tiene `@Version`, que responde `409` solo si otro guardado de la
+  misma oferta ocurre casi al mismo tiempo; no detecta una venta hecha mientras el formulario está abierto (ver
+  *Limitaciones conocidas*). El cambio de estado (`@DynamicUpdate`) actualiza solo las columnas modificadas.
 - **Anular:** se bloquea la fila del voucher (`PESSIMISTIC_WRITE`) y el stock se repone una sola vez. Si `ms-ofertas` no
   responde, el voucher se mantiene.
 
@@ -437,7 +437,7 @@ línea recta hacia el punto de retiro del primer ítem del carrito (`0,12 kg/km`
 Pagos reales, cambio de contraseña, publicación en internet (con HTTPS), paginación de listados y despacho a domicilio.
 
 ### Limitaciones conocidas
-- **Edición concurrente de ofertas:** mitigado con bloqueo optimista (`@Version` en `Oferta`); si un comprador descuenta stock mientras el proveedor edita, `PUT /api/ofertas/{id}` devuelve HTTP `409` en lugar de sobrescribir.
+- **Edición concurrente de ofertas:** si alguien compra mientras la tienda tiene abierto el formulario de edición, al guardar, el stock del formulario reemplaza al actual y esa venta deja de estar descontada (probado: stock 25 → compra de 3 → 22 → la tienda guarda → vuelve a 25, con HTTP `200`). `@Version` no lo detecta por dos razones: el descuento de stock es un `UPDATE` directo que no cambia `version`, y la app lee `version` justo antes de guardar y no al abrir el formulario. Para corregirlo, la app debería enviar la versión leída al abrir el formulario y el descuento debería incrementar `version` (o el stock editarse como ajuste: +N / −N).
 - **Fallos parciales en venta/anulación:** mitigado con `idempotencyKey` en `POST /api/vouchers`, verificación fuera de `@Transactional` y compensación de descuentos ante timeouts; un fallo durante la compensación queda registrado en log para revisión manual.
 - **Exposición de JWT:** mitigado con expiración a 24 h, verificación de roles humanos en endpoints de usuario y validación de `jwt.secreto` (>= 32 bytes) configurable vía `JWT_SECRETO`; falta lista de revocación para invalidar tokens antes de expirar.
 - **Red local y consola H2:** HTTP sin cifrar permitido solo a direcciones de `network_security_config.xml`; H2 usa archivo local sin réplica y consola de desarrollo sin clave adicional.
